@@ -28,7 +28,7 @@ function portrait({ W, H, ui }, inset) {
       shutter: { x: ui.cx, y: sy }, thumb: { x: ui.cx - sp, y: sy }, lower: { x: ui.cx + sp, y: sy },
       orient: { x: ui.cx - 40, y: toolY }, ratio: { x: ui.cx + 40, y: toolY },
     },
-    albumBtn: { x: ui.x + ui.w - 34, y: H - inset.bottom - 44 },          // 右下角
+    albumBtn: { x: ui.x + ui.w - 34, y: inset.top + 34 },                 // 竖屏：右上角（右下角会压在手上）
     handsW: Math.min(ui.w * 1.06, 450),
     zoomBadge: { dx: 38, dy: 24 },
   };
@@ -49,7 +49,7 @@ function landscape(W, H, inset) {
       shutter: { x: rx, y: cy }, thumb: { x: rx, y: cy - 118 * u }, ratio: { x: rx, y: cy - 190 * u },
       orient: { x: rx, y: cy + 112 * u }, lower: { x: rx, y: cy + 184 * u },
     },
-    albumBtn: { x: W - inset.right - 34, y: H - inset.bottom - 40 },      // 右下角
+    albumBtn: { x: W - inset.right - 34, y: H - inset.bottom - 40 },      // 横屏：右下角（手在中间，不重叠）
     handsW: clamp(Math.min(H * 0.62, W * 0.4), 200, 450),
     zoomBadge: { dx: 38, dy: 24 },
   };
