@@ -94,6 +94,10 @@ export const platform = {
     return new Promise((res, rej) => { const im = new Image(); im.onload = () => res(im); im.onerror = () => rej(new Error('图片加载失败 ' + url)); im.src = url; });
   },
   async loadJSON(url) { return (await fetch(url)).json(); },
+  // 内嵌字体：画布里的字只画一次，字体必须先加载好（手机上没有宋体，不内嵌就会变成黑体）。失败了就退回系统字体，不挡游戏
+  async loadFont(family, url, weight = '400 700') {
+    try { const f = new FontFace(family, `url(${url})`, { weight }); document.fonts.add(await f.load()); } catch (e) { console.warn('字体没加载上，用系统字体', e); }
+  },
   // 必须在一次点击里调用（iOS 要求用户手势后才给陀螺仪权限）
   async startMotion() {
     try {

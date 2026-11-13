@@ -27,6 +27,7 @@ export async function boot(mapId = 'prologue') {
   renderer.outputColorSpace = THREE.LinearSRGBColorSpace;
   renderer.autoClear = false; renderer.setClearColor(0x1d141f, 1);
 
+  await platform.loadFont('Noto Serif SC Embedded', './assets/fonts/NotoSerifSC-subset.woff2');      // 内嵌宋体，要在任何文字画出来之前加载好
   const hud = new Hud({ clock, sfx });
   hud.loading.setLoadMin(config.loadMin);
   const gallery = new Gallery(map.story || [], new MemoryStorage());                      // 相册夹：留念 + 剧情照片（剧情的位置清单在地图里）
