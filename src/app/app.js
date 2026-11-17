@@ -1,24 +1,30 @@
-// 应用：把平台、渲染器、加载页、世界、界面、输入和流程接在一起，并跑主循环。
-// 这里不认识任何一张具体的地图——地图是 maps/ 里的一份定义（见 maps/index.js）。
+// 应用：把平台、渲染器、加载页、世界、界面、输入和流程接在一起，并跑主循环；一章玩完，接着下一章。
+// 这里不认识任何一张具体的地图——地图是 maps/ 里的一份定义（见 maps/index.js），章节怎么载、怎么换在 chapters.js。
 import { platform } from '../platform/index.js';
-import { THREE, SHARED } from '../render/gl.js';
-import { World } from '../world/world.js';
+import { THREE } from '../render/gl.js';
 import { Hud } from '../ui/hud.js';
 import { Sfx } from '../audio/sfx.js';
 import { Clock } from '../core/clock.js';
-import { config, assetBase } from './config.js';
+import { config } from './config.js';
+import { AssetStore } from './assets.js';
+import { loadChapter, mountChapter } from './chapters.js';
 import { computeViewport } from './viewport.js';
 import { createState } from './state.js';
 import { Input } from './input.js';
-import { getMap } from '../maps/index.js';
+import { getMap, nextMapId, SEQUENCE } from '../maps/index.js';
+import { Progress } from '../features/progress.js';
+import { turnCorner } from '../features/turn-corner.js';
 import { updateMove } from '../features/move.js';
 import { Gallery } from '../features/gallery.js';
 import { Collection } from '../features/collection.js';
 import { MemoryStorage } from '../features/photo-storage.js';
 import { MEMORY_OBJECTS, COLLECTION_OPEN } from '../content/memory-objects.js';
 
-export async function boot(mapId = 'prologue') {
+export async function boot(wantMap = null) {
   const clock = new Clock(), sfx = new Sfx(), state = createState();
+  const progress = new Progress(platform.storage);
+  if (platform.query('reset')) progress.clear();
+  const mapId = wantMap || progress.startMap(SEQUENCE);          // 没指定就去第一个没玩完的章：序章玩完了，刷新直接进第一章
   const map = getMap(mapId);
   const sensor = { gx: 0, gy: 0 };
   let last = 0;
@@ -29,10 +35,12 @@ export async function boot(mapId = 'prologue') {
 
   await platform.loadFont('Noto Serif SC Embedded', './assets/fonts/NotoSerifSC-subset.woff2');      // 内嵌宋体，要在任何文字画出来之前加载好
   const hud = new Hud({ clock, sfx });
+  hud.chapterMenu.setChapters(SEQUENCE.map((id) => ({ id, title: getMap(id).title })), mapId, (id) => platform.goto({ map: id, skip: null }));      // 左上角"章节"：点哪章就从哪章重新开始
   hud.loading.setLoadMin(config.loadMin);
-  const gallery = new Gallery(map.story || [], new MemoryStorage());                      // 相册夹：留念 + 剧情照片（剧情的位置清单在地图里）
+  hud.loading.setPlate(map.plate || {});                                  // 开屏的章名牌：从哪一章开始，就写哪一章
+  const gallery = new Gallery([], new MemoryStorage());                  // 相册夹：留念 + 剧情照片（剧情的位置每进一章接上那一章的，见 chapters.js）
   const collection = new Collection(MEMORY_OBJECTS, COLLECTION_OPEN);   // 记忆里的物件（v2 开放）
-  const ctx = { platform, config, clock, sfx, hud, renderer, state, map, gallery, collection, world: null, scene: null };
+  const ctx = { platform, config, clock, sfx, hud, renderer, state, map, gallery, collection, progress, store: new AssetStore(), chapter: null, world: null, scene: null };
   const input = new Input(ctx);
   ctx.input = input;
 
@@ -84,24 +92,22 @@ export async function boot(mapId = 'prologue') {
   last = platform.now(); platform.raf(frame);
 
   // ---- 加载：图片一张张进来，织机上的纬线一行行织 ----
-  const base = assetBase();
-  const manifest = await platform.loadJSON(base + 'manifest.json');
-  const names = Object.keys(manifest), assets = {};
-  let loaded = 0;
-  await Promise.all(names.map(async (n) => {
-    assets[n] = await platform.loadImage(`${base}${n}.webp`);
-    hud.loading.setProgress((++loaded / names.length) * 0.92);
-  }));
-  const world = new World(assets, manifest);
-  world.setViewport(ctx.vp);
-  ctx.world = world;
-  ctx.scene = map.build(world, manifest);
-  renderer.setClearColor(SHARED.fogCol.value, 1);          // 任何没画到的地方都是雾的颜色，绝不露黑底
-  hud.attachWorld(world, manifest, { gallery, collection });
+  mountChapter(ctx, await loadChapter(ctx, map, (p) => hud.loading.setProgress(p * 0.92)));
   await gallery.restore();                                           // 把存过的照片取回来（现在是内存，是空的；接了后端就是用户以前拍的）
   hud.loading.setProgress(1);
   state.mode = 'title';
-
   globalThis.__game = ctx;   // 调试用：在控制台里直接看和改
-  await map.run(ctx, ctx.scene);
+
+  // ---- 一章接一章：这一章在玩的时候，下一章的素材就在后台载着 ----
+  let id = mapId, entered = false;
+  for (;;) {
+    const cur = getMap(id), nextId = nextMapId(id);
+    const next = nextId ? loadChapter(ctx, getMap(nextId)) : null;
+    if (next) next.catch((e) => console.error('下一章没载上', e));
+    await cur.run(ctx, ctx.scene, { entered });
+    progress.markDone(id);                                      // 这一章玩完了：下次打开直接去下一章
+    if (!next) break;
+    await turnCorner(ctx, next);
+    id = nextId; entered = true;
+  }
 }

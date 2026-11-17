@@ -19,7 +19,7 @@ export class Tips {
     return tip;
   }
   clear(tip) { if (tip) tip.life = Math.min(tip.life, tip.t + 0.3); }
-  clearAll() { for (const tp of this.list) if (tp.life < 1000) this.clear(tp); }
+  clearAll(all = false) { for (const tp of this.list) if (all || tp.life < 1000) this.clear(tp); }   // all：连常驻的（章末的"完"）也收掉
 
   update(dt, t) {
     const { ui } = this.layer.vp;

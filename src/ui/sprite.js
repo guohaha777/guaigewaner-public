@@ -6,7 +6,7 @@ import { solidCanvas } from '../render/procedural.js';
 import { textCanvas } from './art.js';
 
 const VS = 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }';
-const FS = 'uniform sampler2D map; uniform vec3 tint; uniform float opacity; uniform vec2 rep; varying vec2 vUv; void main(){ vec4 t = texture2D(map, vUv * rep); gl_FragColor = vec4(t.rgb * tint, t.a) * opacity; }';
+const FS = 'uniform sampler2D map; uniform vec3 tint; uniform float opacity; uniform vec2 rep; uniform vec2 off; varying vec2 vUv; void main(){ vec4 t = texture2D(map, vUv * rep + off); gl_FragColor = vec4(t.rgb * tint, t.a) * opacity; }';
 const QUAD = new THREE.PlaneGeometry(1, 1);
 
 export class Sprite {
@@ -15,7 +15,7 @@ export class Sprite {
     this.mat = new THREE.ShaderMaterial({
       vertexShader: VS, fragmentShader: FS, transparent: true, premultipliedAlpha: true, depthTest: false, depthWrite: false,
       blending: o.add ? THREE.AdditiveBlending : THREE.NormalBlending,
-      uniforms: { map: { value: tex }, tint: { value: new THREE.Color(o.tint || '#ffffff') }, opacity: { value: 1 }, rep: { value: new THREE.Vector2(1, 1) } },
+      uniforms: { map: { value: tex }, tint: { value: new THREE.Color(o.tint || '#ffffff') }, opacity: { value: 1 }, rep: { value: new THREE.Vector2(1, 1) }, off: { value: new THREE.Vector2(0, 0) } },   // rep / off：只显示图的一块（定格的照片放大缩小）
     });
     this.mesh = new THREE.Mesh(QUAD, this.mat); this.mesh.renderOrder = order; this.mesh.frustumCulled = false;
     Object.assign(this, { w, h, x: 0, y: 0, s: 1, sx: 1, sy: 1, r: 0, a: o.a ?? 1 });

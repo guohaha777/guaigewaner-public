@@ -16,7 +16,7 @@ float lightPool(vec2 xz){ return 1.0 - smoothstep(0.0, 1.0, length((xz - vec2(1.
 //   侧：离开主场景（mist 给的中心和半径）就慢慢化进雾里——画外不用再摆东西，高处的树梢会从雾里露出来
 //   低：贴着地面的雾，越远越厚——远处的地面、房脚、山脚都浸在雾里，山从雾上冒出来
 export const FOG = `
-uniform vec3 fogCol; uniform float fogNear; uniform float fogFar; uniform float fogMax; uniform vec4 mist; uniform float mistK; uniform vec2 focus;
+uniform vec3 fogCol; uniform float fogNear; uniform float fogFar; uniform float fogMax; uniform vec4 mist; uniform float mistK; uniform vec2 focus; uniform vec3 lowFog;
 // 景深：离对焦的距离差得越多（按倍数算），贴图取越糊的一层。
 // 要自然：差一倍以内都算清楚（景深够宽），再远才慢慢虚，最多虚 2.4 级——再多就成了一块块的色块
 float dofBias(vec3 w){
@@ -29,7 +29,7 @@ float fogAmount(vec3 w){
   float far = smoothstep(fogNear, fogFar, dist) * fogMax;
   float side = smoothstep(mist.z, mist.w, length((w.xz - mist.xy) / vec2(1.0, 3.4))) * mistK;   // 往村子深处放得很长：进深留给贴地的雾
   side *= 1.0 - 0.45 * smoothstep(1.5, 9.0, w.y);
-  float low = smoothstep(15.0, 64.0, dist) * (1.0 - smoothstep(0.0, 3.5 + dist * 0.1, w.y)) * 0.9;
+  float low = smoothstep(lowFog.x, lowFog.y, dist) * (1.0 - smoothstep(0.0, 3.5 + dist * 0.1, w.y)) * lowFog.z;
   return clamp(max(max(far, side), low), 0.0, 1.0);
 }`;
 
@@ -178,14 +178,40 @@ float waterMask(vec3 w){
   return smoothstep(0.35, 0.95, m);
 }`;
 
-// 相机屏幕里的狗纹倒影：织纹本来的样子，只留在水上
+// 相机屏幕里的狗纹倒影：织纹本来的样子，只留在看得见的水面上。
+//   织纹本体（不透明的部分）不动；细细的松散线头（半透明的部分）跟着水纹漂，并加深一点，免得被浅色的水冲没。
+//   遮罩：泉池图的水（不缩边，线头贴着岸也留得住）× 不被石阶/池沿那张图盖住的地方（coverMap）。所以它画在石阶上面，不会被石阶整片盖掉
 export const MOTIF_FS = `
-uniform sampler2D map; uniform float opacity; uniform vec4 uvRect; varying vec2 vUv; varying vec3 vW; ${WATER_MASK} ${FOG}
+uniform sampler2D map; uniform float opacity; uniform vec4 uvRect; uniform float uTime; uniform sampler2D coverMap; uniform vec4 coverRect;
+varying vec2 vUv; varying vec3 vW; ${WATER_MASK} ${FOG}
+vec2 refPx(vec3 w){
+  vec3 rd = w - cameraPosition;
+  if (rd.y > -1e-4) return vec2(-1e4);
+  vec3 g = cameraPosition + rd * (-cameraPosition.y / rd.y);
+  float wy = -refCam.w, dyp = refCam.y * wy - refCam.z * g.z, czp = refCam.z * wy + refCam.y * g.z;
+  if (czp > -1e-4) return vec2(-1e4);
+  return vec2(refSize.x * 0.5 + g.x / -czp * refCam.x, refSize.y * 0.5 - dyp / -czp * refCam.x);
+}
+float alphaIn(sampler2D m, vec4 r, vec2 px){
+  vec2 q = vec2((px.x - r.x) / (r.z - r.x), 1.0 - (px.y - r.y) / (r.w - r.y));
+  if (q.x < 0.0 || q.x > 1.0 || q.y < 0.0 || q.y > 1.0) return 0.0;
+  return texture2D(m, q).a;
+}
 void main(){
-  vec4 t = texture2D(map, uvRect.xy + vUv * uvRect.zw);
-  float a = t.a * opacity * waterMask(vW);
+  vec2 off = vec2(sin(vUv.y * 26.0 - uTime * 2.1), sin(vUv.x * 21.0 + uTime * 1.6)) * 0.014;
+  vec4 t0 = texture2D(map, uvRect.xy + vUv * uvRect.zw);
+  vec4 t1 = texture2D(map, uvRect.xy + clamp(vUv + off, 0.0, 1.0) * uvRect.zw);
+  float body = smoothstep(0.5, 0.9, t0.a);
+  vec4 t = mix(t1, t0, body);
+  float thin = 1.0 - smoothstep(0.5, 0.9, t.a);
+  vec3 col = t.rgb / max(t.a, 0.0001);
+  col = mix(col, col * 0.5, thin);                                            // 线头颜色压深一点
+  float ta = mix(t.a, min(1.0, t.a * 3.0), thin);
+  vec2 px = refPx(vW);
+  float m = smoothstep(0.3, 0.8, alphaIn(waterMap, waterRect, px)) * (1.0 - smoothstep(0.35, 0.75, alphaIn(coverMap, coverRect, px)));
+  float a = ta * opacity * m;
   if (a < 0.004) discard;
-  vec3 c = mix(t.rgb / max(t.a, 0.0001), fogCol, 0.08);
+  vec3 c = mix(col, fogCol, 0.08);
   gl_FragColor = vec4(c * a, a);
 }`;
 

@@ -6,13 +6,13 @@ const flag = (k) => { const v = q(k); return v !== null && v !== '0' && v !== 'f
 
 export const config = {
   // ---- 调试开关（地址后加 ?xxx=1）----
-  skip: Number(q('skip') || 0),    // 1 跳过开场的引导，2 直接到小狗喝水（跳过名石和阿姐）
+  skip: Number(q('skip') || 0),    // 1 跳过开场的引导，2 直接到小狗喝水（跳过名石和阿姐），3 直接到序章的结尾（小狗在第一户人家门口）
   sound: flag('sound'),            // 默认不出声：现在只评画面和交互
   talk: q('talk') !== '0',         // 默认开：红姐和阿姐的字条对话（序章的故事靠它）。?talk=0 关掉，只看画面和交互
   ref: flag('ref'),                // 对位模式：机位和视野与场景原图一致，方便叠图比较
   still: flag('still'),            // 连草木的微风也关掉
   loadMin: Number(q('loadmin') || 2.6), // 加载页至少织多久（秒），本地太快会看不到
-  set: q('set') || 'paper',        // 素材套
+  set: q('set') || 'paper',        // 序章素材包用哪一套（assets/<set>/，见 app/assets.js）
 
   // ---- 移动 ----
   walk: { speed: 2.1, radius: 0.32 },   // 走路速度（米/秒）、人的半径（碰到建筑和水的距离）
@@ -25,4 +25,3 @@ export const config = {
 
 if (config.ref) config.fov.hCap = 62;   // 对位模式：横向视野和原图一致
 
-export const assetBase = () => `./assets/${config.set}/`;

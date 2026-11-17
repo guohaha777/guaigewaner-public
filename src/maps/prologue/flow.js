@@ -201,7 +201,7 @@ export async function runPrologue(ctx, S) {
     const walkOut = async (who, key, delay) => {
       await clock.wait(delay);
       const gone = clock.wait(0.8).then(() => clock.tween(3.2, (k) => who.setOpacity(1 - k), ease.inOut));      // 走远的时候渐渐淡掉，不是突然不见
-      who.run([spot[key], ...[...route].reverse().map((p) => p.clone().add(v3(SISTERS.lane[key], 0, 0)))], { speed: 1.0, anim: 'walk' }, { clock, onStep: key === 'a' ? step : undefined });
+      who.run([spot[key], ...[...route].reverse().map((p) => p.clone().add(v3(SISTERS.lane[key], 0, 0)))], { speed: 1.0, anim: 'back', flip: 1 }, { clock, onStep: key === 'a' ? step : undefined });      // 离开时换成背影走路
       await gone;                                                   // 淡完就算离开，不等她在看不见的地方走完全程（小狗马上就来）
       who.show(false); who.setOpacity(1); who.play('stand');        // 换个动作，路上的动画自己停掉
     };
@@ -268,7 +268,7 @@ export async function runPrologue(ctx, S) {
   await clock.wait(0.5);
   await dog.playOnce('rest', { flip: -1 });                // 你到了：它在门口坐下，尾巴贴地，最后抬眼看你
   await clock.wait(0.8);
-  tips.show('序｜村口 · 完', ui().cx, H() * 0.12, 1e6, { size: 19, spacing: 8 });
+  tips.show('序｜美女泉 · 完', ui().cx, H() * 0.12, 1e6, { size: 19, spacing: 8 });
   G.again = tips.show('再走一遍', ui().cx, H() * 0.12 + 40, 1e6, { size: 13, spacing: 5 });
   G.free = true;
 }

@@ -6,7 +6,7 @@
 //   on('resize' | 'pointer' | 'tilt' | 'shake' | 'key' | 'wheel', fn)
 //   createCanvas / loadImage / loadJSON / saveImage
 //   startMotion()（必须在一次点击里调用）/ motionActive / audio() / vibrate()
-//   raf / now / restart / query
+//   raf / now / restart / query / goto(参数) / storage.get / storage.set
 
 const canvas = document.getElementById('stage');
 const listeners = { resize: [], pointer: [], tilt: [], shake: [], key: [], wheel: [] };
@@ -83,6 +83,10 @@ function onMotion(e) {
 
 let audioCtx = null;
 
+// 调试开关：见 raf()
+const PUMP = new URLSearchParams(location.search).has('pump');
+if (PUMP) globalThis.__rafQueue = [];
+
 export const platform = {
   canvas,
   size,
@@ -129,8 +133,20 @@ export const platform = {
       setTimeout(() => URL.revokeObjectURL(a.href), 3000);
     }, 'image/png');
   },
-  raf(fn) { return requestAnimationFrame(fn); },
+  // ?pump=1：本地调试，帧不交给浏览器，排进 __rafQueue，由 tools/frame-pump.js 手动推（浏览器窗格在后台时用）
+  raf(fn) { return PUMP ? globalThis.__rafQueue.push(fn) : requestAnimationFrame(fn); },
   now() { return performance.now() / 1000; },
   restart() { location.reload(); },
   query(k) { return new URLSearchParams(location.search).get(k); },
+  // 换个地址参数重新进来（值给 null 就是去掉这个参数）：其余的调试开关原样带着
+  goto(params) {
+    const q = new URLSearchParams(location.search);
+    for (const k in params) { if (params[k] == null) q.delete(k); else q.set(k, params[k]); }
+    location.search = q.toString();
+  },
+  // 本地存储：读不了、写不了（隐私模式等）都静悄悄地过去
+  storage: {
+    get(k) { try { return localStorage.getItem(k); } catch (e) { return null; } },
+    set(k, v) { try { localStorage.setItem(k, v); } catch (e) { /* 忽略 */ } },
+  },
 };

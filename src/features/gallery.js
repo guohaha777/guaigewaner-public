@@ -10,10 +10,16 @@ export class Gallery {
   // storage：照片存哪（features/photo-storage.js）。不给就不存，只在内存里
   constructor(storySlots = [], storage = null) {
     this.storage = storage;
-    this.slots = storySlots;          // [{ id, title, hint?, planned? }]
+    this.slots = [...storySlots];          // [{ id, title, hint?, planned? }]
     this.photos = [];                 // [{ id, canvas, kind, slot, t }]
     this.listeners = [];
     this.seq = 0;
+  }
+
+  // 进了新的一章：把这一章的剧情位置接在后面（已经有的不重复）
+  addSlots(slots) {
+    for (const s of slots) if (!this.slots.some((x) => x.id === s.id)) this.slots.push(s);
+    this.emit(null);
   }
 
   // 记一张照片。slot：拍到的剧情位置的 id（没有就是留念）。已经解锁过的位置再拍到，按留念处理，不覆盖

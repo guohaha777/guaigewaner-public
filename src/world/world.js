@@ -2,10 +2,12 @@
 //
 // 一张地图要做的事：
 //   world.addStanding(...) 摆立着的卡（按原图像素） / world.addPatch(...) 摊地面片 / world.addCard(...) 按世界坐标摆
+// 两种卡：场景卡脚踩在地上（y = 0）；配件贴在某张场景卡上（addStanding 的 on），和它同一层、跟着它一起立起来和躺下。
+// 每张地图一个 World（自己的场景、相机、参考相机）；换章时新建一个，旧的 dispose() 掉。
 import { THREE, LAYER, SHARED, ORDER, UNIT, makeTexture, orderOf } from '../render/gl.js';
 import { Card, cardMaterial } from '../render/card.js';
 import { buildGround, groundPatch } from '../render/ground.js';
-import { standing as standingAt } from './painting.js';
+import { Painting } from './painting.js';
 import { Rig } from './rig.js';
 import { platform } from '../platform/index.js';
 
@@ -26,8 +28,10 @@ function maskOf(img) {
 }
 
 export class World {
-  constructor(assets, manifest) {
-    this.manifest = manifest;
+  // painting：这张地图的参考相机（world/painting.js），按原图像素摆东西都靠它
+  // sky：天用哪张图、绕一圈重复几次（{ tex, repeat }，不写就是序章的晨空）
+  constructor(assets, manifest, painting = new Painting(), sky = {}) {
+    this.manifest = manifest; this.painting = painting; this.skySpec = { tex: 'sky', repeat: 2, ...sky };
     this.scene = new THREE.Scene();
     this.camera = new THREE.PerspectiveCamera(60, 0.5, 0.1, 9000);
     this.camera.rotation.order = 'YXZ';
@@ -36,6 +40,7 @@ export class World {
     this.lensCam.layers.set(LAYER.BASE); this.lensCam.layers.enable(LAYER.LENS);
     this.rig = new Rig();
     this.cards = {}; this.list = []; this.patches = {}; this.clouds = []; this.follow = [];
+    this.attached = [];                                    // 贴在别的卡上的配件：{ card, host, off, rise }
     this.tex = {};
     this.t = 0;
     this.vp = null;
@@ -53,16 +58,50 @@ export class World {
 
   // 按原图像素摆一张立着的卡：at = [u, v, pw]（脚的位置，和在原图里的宽）。
   // 想按真实大小摆，写 wm（宽，米）代替 pw；dx / dz 是在脚的位置上再挪几米（x 向右，z 向远处为负）。
+  // lift 抬高几米；liftPx 抬高"原图里的几个像素"（挂在墙上、放在廊上的东西：脚落在房子的地面线上，再抬到原图里它在的高度）。
+  // 原图够不到的地方（镜头身后、画外），写 pos = [x, z]（世界坐标，米）代替 at，配 wm。
+  // on：贴在哪张卡上（那张卡的 id，要先摆）。挂在墙上、放在廊上、靠在柱脚的配件用它：at / lift 还是写"从参考机位看它在哪"，
+  // 深度改成和那张卡同一层（看上去的位置和大小不变），并且跟着那张卡一起立起来、躺下。不写 on 的卡都应该脚踩地（lift 为 0）。
   addStanding(spec) {
-    const { id, tex, at: [u, v, pw], wm, dx = 0, dz = 0, anchor = 0.5, elev = 0, lift = 0, ...style } = spec;
-    const p = standingAt(u, v, pw || 100, { anchor, elev });
-    return this.addCard(id, tex, { ...style, x: p.x + dx, y: p.y + lift, z: p.z + dz, w: wm ?? p.w });
+    const { id, tex, at, pos, wm, dx = 0, dz = 0, anchor = 0.5, elev = 0, lift = 0, liftPx = 0, on, ...style } = spec;
+    if (pos) return this.addCard(id, tex, { ...style, x: pos[0] + dx, y: elev + lift, z: pos[1] + dz, w: wm });
+    const [u, v, pw] = at, p = this.painting.standing(u, v, pw || 100, { anchor, elev });
+    const o = { ...style, x: p.x + dx, y: p.y + lift + liftPx * p.px, z: p.z + dz, w: wm ?? p.w };
+    // 素材记了 foot（底边线比整张图的底边高多少，占图高的比例）：下沉这么多，让底边线（柱脚、墙脚）落在地上
+    const foot = this.manifest[tex]?.foot;
+    if (foot && !on) { o.footDrop = foot * o.w * this.manifest[tex].h / this.manifest[tex].w; o.y -= o.footDrop; }
+    return on ? this.addAttached(id, tex, o, on, !lift && !liftPx) : this.addCard(id, tex, o);
+  }
+
+  // 贴在 hostId 那张卡上的配件：比它靠前一点点（后摆的压在先摆的上面），跟着它立起来、躺下
+  // onGround：配件是脚踩地的（没写 lift）：挪到宿主那一层以后脚还是在地面上，不跟着视线缩放高度
+  addAttached(id, tex, o, hostId, onGround = false) {
+    const host = this.cards[hostId];
+    if (!host) throw new Error(`${id}：要贴的 ${hostId} 还没摆（on 指的卡要写在它前面）`);
+    const n = this.attached.filter((a) => a.host === host).length;
+    const placed = this.painting.onPlane(o, host.o.z + 0.05 + 0.004 * n);
+    if (onGround) placed.y = o.y;
+    else placed.y -= host.o.footDrop || 0;          // 宿主为了柱脚落地下沉了多少，挂在它上面的东西（布、木箱）跟着下沉
+    const card = this.addCard(id, tex, placed);
+    card.host = host;
+    this.attached.push({ card, host, off: card.group.position.clone().sub(host.group.position), rise: 1 });
+    return card;
+  }
+
+  // 配件跟着它贴的那张卡转：那张卡绕自己的脚躺下 / 立起来，配件在它的面上，位置跟着转过去
+  followHosts() {
+    for (const a of this.attached) {
+      if (a.rise === a.host.rise) continue;
+      const k = a.rise = a.host.rise, ang = (k - 1) * Math.PI * 0.5, c = Math.cos(ang), s = Math.sin(ang), f = a.host.group.position, o = a.off;
+      a.card.group.position.set(f.x + o.x, f.y + o.y * c - o.z * s, f.z + o.y * s + o.z * c);
+      a.card.rise = k;
+    }
   }
 
   // 把一张出图摊在地上
   addPatch(spec) {
     const { id, tex, rect, ...opts } = spec;      // rect：原图像素；或者 floor：世界坐标的矩形 [x0, z0, x1, z1]（米）
-    const m = groundPatch(this.tex[tex], rect, opts);
+    const m = groundPatch(this.painting, this.tex[tex], rect, opts);
     this.scene.add(m); this.patches[id] = { mesh: m, rect, water: !!opts.water };
     return m;
   }
@@ -73,7 +112,7 @@ export class World {
     // 天：一圈围着人的圆筒，贴着晨空（左右镜像着接起来，没有缝）；上面再套一圈只取最上一行颜色的"天顶"，
     // 抬头也不会到头。天和地都跟着人走（addFollow），所以人永远走不到、转不到它们的边。
     // 天的最上面渐渐化成一个纯色，天顶就用这个纯色：接缝处没有任何分界
-    const img = this.tex.sky.image, cv = platform.createCanvas(img.width, img.height), g = cv.getContext('2d');
+    const img = this.tex[this.skySpec.tex].image, cv = platform.createCanvas(img.width, img.height), g = cv.getContext('2d');
     g.drawImage(img, 0, 0);
     const top = g.getImageData(0, 0, img.width, 6).data; let r = 0, gg = 0, b = 0;
     for (let i = 0; i < top.length; i += 4) { r += top[i]; gg += top[i + 1]; b += top[i + 2]; }
@@ -82,7 +121,7 @@ export class World {
     gr.addColorStop(0, topCol); gr.addColorStop(1, 'rgba(0,0,0,0)');
     g.fillStyle = gr; g.fillRect(0, 0, img.width, img.height * 0.4);
     this.tex.sky = makeTexture(cv, false);
-    this.tex.sky.wrapS = THREE.MirroredRepeatWrapping; this.tex.sky.repeat.set(2, 1);
+    this.tex.sky.wrapS = THREE.MirroredRepeatWrapping; this.tex.sky.repeat.set(this.skySpec.repeat, 1);   // 镜像着接，没有缝
     const skyMat = new THREE.MeshBasicMaterial({ map: this.tex.sky, depthTest: false, depthWrite: false, side: THREE.DoubleSide });
     const sky = new THREE.Mesh(new THREE.CylinderGeometry(400, 400, 420, 64, 1, true), skyMat);
     sky.renderOrder = ORDER.sky; sky.frustumCulled = false; S.add(sky); this.addFollow(sky, [0, 120, 0]);
@@ -107,6 +146,7 @@ export class World {
   // ---------- 每帧 ----------
   update(dt, t, tilt) {
     this.t = t; SHARED.uTime.value = t;
+    if (this.attached.length) this.followHosts();
     for (const c of this.list) c.update(dt);
     for (const c of this.clouds) c.m.position.x = ((c.x + t * c.speed + 1200) % 2400) - 1200;
     for (const k in this.patches) {
@@ -160,6 +200,22 @@ export class World {
       }
     }
     return best >= 149 ? null : Math.max(0.8, best);
+  }
+
+  // 用完了（换章）：放掉显存里的贴图、几何和材质。keep 里的贴图名不放（界面还在用的，比如手和相机）
+  dispose(keep = []) {
+    const shared = new Set([UNIT]), kept = new Set(keep.map((k) => this.tex[k]));
+    this.scene.traverse((o) => {
+      if (o.geometry && !shared.has(o.geometry)) o.geometry.dispose();
+      const mats = o.material ? (Array.isArray(o.material) ? o.material : [o.material]) : [];
+      for (const m of mats) {
+        for (const u of Object.values(m.uniforms || {})) if (u && u.value && u.value.isTexture && !kept.has(u.value)) u.value.dispose();   // 雾带、光束这些程序画的贴图也放掉
+        if (m.map && !kept.has(m.map)) m.map.dispose();
+        m.dispose();
+      }
+    });
+    for (const k in this.tex) if (!keep.includes(k)) this.tex[k].dispose();
+    this.scene.clear(); this.list = []; this.cards = {}; this.patches = {}; this.attached = [];
   }
 
   // 点到了哪张卡（只算指定的几张）

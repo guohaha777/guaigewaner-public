@@ -8,6 +8,7 @@ import { Dialogue } from './dialogue.js';
 import { AlbumUI } from './album/album-ui.js';
 import { uiLayout } from './layout.js';
 import { Stick } from './stick.js';
+import { ChapterMenu } from './chapter-menu.js';
 import { glowTexture, vignetteTexture, grainTexture } from '../render/procedural.js';
 import { THREE, makeTexture } from '../render/gl.js';
 
@@ -21,6 +22,8 @@ export class Hud {
     this.camera = null; this.dialogue = null; this.album = null;
     this.showAlbumBtn = false;   // 屏幕角上的相册夹入口现在该不该出现（输入层每帧设置）
     this.stick = new Stick(this.layer);
+    this.chapterMenu = new ChapterMenu(this.layer, { sfx });
+    this.showChapterBtn = false;   // 左上角的"章节"现在该不该出现（输入层每帧设置）
     // 全屏的光影
     const L = this.layer;
     this.glow = L.sprite(glowTexture(), 1, 1, 1, { add: true, a: 0.2 });
@@ -37,6 +40,13 @@ export class Hud {
     if (this.layer.vp) this.layoutAll(this.layer.vp);
   }
 
+  // 换章：界面改看新的世界（相机的对焦测距、字条的锚点），手和相机的贴图换成新世界里的那张
+  setWorld(world, manifest, data) {
+    if (!this.camera) return this.attachWorld(world, manifest, data);
+    this.camera.world = world; this.dialogue.world = world;
+    this.camera.hands.mat.uniforms.map.value = world.tex.hands;
+  }
+
   // 相机和相册夹共用一份布局（ui/layout.js）
   layoutAll(vp) {
     const lay = uiLayout(vp);
@@ -49,7 +59,7 @@ export class Hud {
     L.fill(this.vig); L.fill(this.grain);
     this.grain.mat.uniforms.rep.value.set(vp.W / 200, vp.H / 200);
     this.glow.w = this.glow.h = vp.H * 1.1; this.glow.x = vp.W * 0.5 - vp.ui.w * 0.48; this.glow.y = vp.H * 0.12;
-    this.loading.layout(vp); this.stick.layout(vp);
+    this.loading.layout(vp); this.stick.layout(vp); this.chapterMenu.layout(vp);
     if (this.camera) this.layoutAll(vp);
   }
 
@@ -60,6 +70,7 @@ export class Hud {
     if (this.album) this.album.update(dt, this.showAlbumBtn);
     if (this.dialogue) this.dialogue.update(dt, tilt);
     this.stick.update(dt, this.showStick);
+    this.chapterMenu.update(dt, this.showChapterBtn);
     this.layer.put();
   }
 }

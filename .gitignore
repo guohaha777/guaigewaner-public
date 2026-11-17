@@ -7,7 +7,7 @@
 tools/
 # 对位用的参考图（运行不需要）
 assets/ref/
-# 另一个独立的章节原型
-chapter1/
+# 另一个独立的章节原型（根目录那个；src/maps/chapter1 和 assets/chapter1 是正式的第一章，要传）
+/chapter1/
 # 启动脚本是本地用的
 启动.command

@@ -27,7 +27,7 @@ export class Input {
   get mode() { return this.ctx.state.mode; }
   canLook() {
     const { state: G, hud } = this.ctx;
-    return (G.mode === 'cut' || G.mode === 'walk' || G.mode === 'cam') && !(hud.album && hud.album.blocking) && !G.moving;
+    return (G.mode === 'cut' || G.mode === 'walk' || G.mode === 'cam') && !(hud.album && hud.album.blocking) && !G.moving && !G.holdView;   // holdView：流程要镜头别动（相机屏幕定格在那一年时）
   }
 
   // ---------- 指针 ----------
@@ -93,7 +93,7 @@ export class Input {
       return;
     }
     if (hud.album.blocking) return hud.album.tap(x, y);
-    if (hud.dialogue.active) return hud.dialogue.tap();
+    if (hud.dialogue.active) return hud.dialogue.skipHit(x, y) ? hud.dialogue.skip() : hud.dialogue.tap();
     if (G.again && G.again.sp.hit(x, y, 16)) return platform.restart();
     if (G.mode === 'cam') {
       if (cam.shutterSp.hit(x, y, 12)) return shoot(ctx);
@@ -103,10 +103,12 @@ export class Input {
       if (cam.thumbOn && cam.thumb.hit(x, y, 14)) return hud.album.show(ctx.gallery.latest && ctx.gallery.latest.kind === 'story' ? 'story' : 'keepsake');
       return cam.setFocus(x, y);                                        // 点框里：对焦
     }
+    if (G.mode === 'walk' && hud.chapterMenu.tap(x, y)) return;
     if (G.mode === 'walk' && hud.album.btn.a > 0.5 && hud.album.btn.hit(x, y, 12)) return hud.album.show();      // 屏幕角上的相册夹入口
     if (G.mode === 'walk' && G.canCamera && y > world.vp.H - cam.handsH * 0.62) return raise(ctx);
     const c = world.pick(x, y, ctx.scene.tapIds);
     if (c) { if (ctx.onTapCard) ctx.onTapCard(c); return; }
+    if (G.mode === 'walk' && !G.moving && ctx.onTapGround && ctx.onTapGround(x, y)) return;   // 流程要接这一下（比如跟着小狗穿过晾着的布）
     if (G.mode === 'walk' && !G.moving && G.next != null) walkTo(ctx, G.next);   // 故事在等你去的地方：点一下自动走过去
     else if (G.mode === 'walk' && !G.moving && G.free) walkTo(ctx, (G.station + 1) % map.stations.length);
   }
@@ -120,6 +122,7 @@ export class Input {
     if (G.mode === 'title' && (e.code === 'Space' || e.code === 'Enter')) return this.tap(0, 0);
     if (!cam) return;
     if (hud.album.blocking) return hud.album.key(e.code);                // 相册夹打开着：Esc 关、左右键翻页
+    if (e.code === 'Escape' && hud.dialogue && hud.dialogue.active) return hud.dialogue.skip();      // Esc：跳过这一段对话
     if (e.code === 'KeyP' && G.canCamera && (G.mode === 'walk' || G.mode === 'cam')) return hud.album.show();    // P：相册夹
     if (e.code === 'KeyC') return G.mode === 'cam' ? lower(ctx) : (G.canCamera ? raise(ctx) : undefined);
     if (G.mode !== 'cam') return;
@@ -142,6 +145,7 @@ export class Input {
     const { state: G, hud, world } = this.ctx;
     const albumOpen = !!(hud.album && hud.album.blocking);
     hud.showStick = platform.hasTouch && G.mode === 'walk' && !albumOpen;
+    hud.showChapterBtn = G.mode === 'walk' && !albumOpen && !(hud.dialogue && hud.dialogue.active);     // 左上角的章节菜单
     hud.showAlbumBtn = G.canCamera && G.mode === 'walk' && !(hud.dialogue && hud.dialogue.active);   // 屏幕角上的相册夹入口
     if (!world || !this.canLook()) return;
     const a = keyAxis(this.keys), r = world.rig;

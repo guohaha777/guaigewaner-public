@@ -2,6 +2,7 @@
 // 每张地图在自己的 layout.js 里写一份 ATMOS 数据，交给 buildAtmosphere。
 //
 //   mist:  [中心x, 中心z, 清楚的半径, 全雾的半径]   画外慢慢化进雾里（着色器里算，见 shaders.js 的 FOG）
+//   lowFog: [从几米开始, 到几米最浓, 最浓多少]       贴地的雾（不写是 [15, 64, 0.9]）
 //   bands: [{ z, y, w, h, opacity, speed }]          一条条横着飘的雾，隔在村子和远山之间
 //   rays:  [{ x, y, z, w, h, opacity, flip }]         斜射的光束（加色）
 //   motes: { count, box: [x0, y0, z0, x1, y1, z1] }   光里的浮尘
@@ -10,9 +11,15 @@ import { MIST_FS, RAY_FS, MOTE_VS, MOTE_FS } from './shaders.js';
 import { mistTexture, rayTexture, hazeTexture } from './procedural.js';
 import { rng } from '../core/math.js';
 
-export function buildAtmosphere(scene, A) {
+// 空气的颜色和"画外的雾"是全局的（所有材质共用 SHARED），所以单独一步：这张地图真正开始显示时才换上（app/chapters.js 的 mount）。
+// 换章时新地图是先在后台建好的，建的时候不能动正在显示的那张
+export function applyAtmosphere(A) {
   if (A.mist) SHARED.mist.value.set(...A.mist);
   if (A.fogCol) SHARED.fogCol.value.set(A.fogCol);
+  SHARED.lowFog.value.set(...(A.lowFog || [15, 64, 0.9]));       // 没写就是序章的贴地雾
+}
+
+export function buildAtmosphere(scene, A) {
 
   // 天边的亮雾：把天和地的交界化开，远山的脚浸在里面
   const haze = new THREE.Mesh(new THREE.CylinderGeometry(390, 390, 90, 48, 1, true), shader(MIST_FS, {

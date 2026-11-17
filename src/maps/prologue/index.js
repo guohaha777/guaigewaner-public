@@ -3,20 +3,26 @@
 //
 //   export const map = {
 //     id, title,
+//     painting                → 场景原图的参考相机（layout.js 的 PAINTING，见 world/painting.js）
+//     assets                  → 要哪些素材（见 app/assets.js）
+//     atmos                   → 空气：雾的颜色、画外的雾（layout.js 的 ATMOS）
+//     plate                   → 章名牌上的字（开屏织锦上、换章到这里时）
 //     build(world, manifest)  → 摆卡、摊地面、放角色，返回 scene（流程要用的东西）
 //     stations: [...]         → 走动的站位
-//     run(ctx, scene)         → 流程脚本（async）
+//     run(ctx, scene, { entered })  → 流程脚本（async）。entered：是从上一章拐过来的（不是开屏进来的）
+//     exit(ctx, scene)        → 出口：怎么去下一章（可选，见 features/turn-corner.js）
+//     entry                   → 入口：从上一章拐过来时站在哪（可选）
 //   }
 import { THREE, UNIT } from '../../render/gl.js';
 import { cardMaterial } from '../../render/card.js';
 import { buildAtmosphere } from '../../render/atmosphere.js';
-import { groundPoint, rectOnGround } from '../../world/painting.js';
 import { WalkMap } from '../../world/walkmap.js';
 import { Dog } from '../../world/dog.js';
 import { Actor } from '../../world/actor.js';
 import { DoorHand } from '../../world/doorhand.js';
-import { STANDING, PATCHES, ATMOS, STATIONS, SPOTS, WALK } from './layout.js';
+import { PAINTING, STANDING, PATCHES, ATMOS, STATIONS, SPOTS, WALK } from './layout.js';
 import { runPrologue } from './flow.js';
+import { runExit, skipToEnd } from './exit.js';
 import { STORY_SLOTS } from './story.js';
 
 // 远山：同一条山脉左右翻着接起来，接缝处山形对得上，不会露端头。
@@ -51,8 +57,9 @@ function addNameOnStone(world, manifest) {
 // 三位阿姐：站姿 256×512 的帧里人高约 450 像素 ≈ 1.55 米；蹲姿的图是另一个比例（整个人蹲着约 1 米高，560 像素）
 const SIS_M = 1.55 / 450, CROUCH_M = 1.0 / 560;
 const SIS_STRIDE = { walk: 1.25 };                           // 走完一个完整步态（8 帧，两步）约 1.25 米
+const BACK_K = { a: 445 / 388, b: 462 / 387, c: 426 / 381 };   // 背影素材里人画得比正面小，按头顶到脚的像素高度比放大，三个人各自量过
 function addSisters(world) {
-  const make = (k) => new Actor(world, `sis_${k}`, { prefix: `sis_${k}_`, first: 'walk', m: SIS_M, scales: { crouch: CROUCH_M }, stride: SIS_STRIDE, card: { shadowK: 0.75 } });
+  const make = (k) => new Actor(world, `sis_${k}`, { prefix: `sis_${k}_`, first: 'walk', m: SIS_M, scales: { crouch: CROUCH_M, back: SIS_M * BACK_K[k] }, stride: { ...SIS_STRIDE, back: 1.25 }, card: { shadowK: 0.75 } });
   return { a: make('a'), b: make('b'), c: make('c') };      // a 红姐 · b 乙 · c 丙
 }
 
@@ -81,19 +88,19 @@ function build(world, manifest) {
   for (const s of STANDING) world.addStanding(s);
   for (const p of PATCHES) world.addPatch(p);
 
-  const P = (uv, elev = 0) => groundPoint(uv[0], uv[1], elev);
+  const P = (uv, elev = 0) => world.painting.groundPoint(uv[0], uv[1], elev);
   const spots = { drink: P(SPOTS.drink), door: P(SPOTS.door), runFrom: P(SPOTS.runFrom) };
   const scene = {
     spots,
     P,
     nameMat: addNameOnStone(world, manifest),
     hand: new DoorHand(world, manifest, world.cards.house_r, SPOTS.houseRDoor),
-    dog: new Dog(world, manifest),
+    dog: new Dog(world, manifest, { pool: 'pool_front' }),
     sis: addSisters(world),
     talkAt: new THREE.Vector3(),                     // 说话的线拉向哪里：换人说话时它慢慢移过去
     pool: world.patches.pool_front,
     tapIds: ['dog'],
-    walk: new WalkMap(WALK.bounds, WALK.blocks.map((r) => rectOnGround(...r))),
+    walk: new WalkMap(WALK.bounds, WALK.blocks.map((r) => world.painting.rectOnGround(...r))),
     wagT: 0,
     update: updateScene,
   };
@@ -102,9 +109,15 @@ function build(world, manifest) {
 
 export const map = {
   id: 'prologue',
-  title: '序 · 村口',
+  title: '序 · 美女泉',
+  painting: PAINTING,
+  assets: [{ pack: 'paper' }],                                    // 整个序章包
+  atmos: ATMOS,
+  plate: { title: '美女泉', chapter: 'PROLOGUE' },
   stations: STATIONS,
   story: STORY_SLOTS,          // 剧情照片的位置（相册夹的"剧情"一页按它排）
   build,
-  run: runPrologue,
+  // ?skip=3 直接到序章结尾（调试换章用），平时就是序章的流程
+  run: (ctx, scene) => (ctx.config.skip >= 3 ? skipToEnd(ctx, scene) : runPrologue(ctx, scene)),
+  exit: runExit,               // 序章结束后：小狗钻进晾着的布后面，跟上去就到了第一章
 };

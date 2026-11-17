@@ -7,8 +7,11 @@ export function createState() {
     startTap: false,     // 加载页织完后玩家轻点了一下
     looked: false,       // 拖动看过了
     photos: 0, shooting: false,
+    holdView: false,     // 流程让镜头别动（拖动不转头）
     // 序章用到的
     shotStone: false, sisWaiting: false, shotSis: false,        // 拍到石上的字 · 红姐蹲着等你拍 · 拍到她取水
     dogDrinking: false, dogBusy: false, shotRefl: false, again: null,
+    // 第一章用到的
+    shotChest: false,    // 放到最大、拍下了门里的木箱
   };
 }

@@ -5,6 +5,7 @@
 //   open(anchor, topY)  说话的人（世界里的一个点，头顶）；topY 可以给一个函数，返回屏幕上最高那颗头的 y，气泡落在它之上；换人说话时，调用方把这个点慢慢移过去，气泡就跟着滑过去
 //   say(text)        一句话：气泡弹出，字一个个显出来；轻点继续（不点，过一会儿自己往下）
 //   close()          这一段说完
+//   skip()           右上角的小按键（或 Esc）：这一段对话直接跳过，剩下的句子不再出（skipping 为 true，say() 立刻返回；下一段开始前由调用方清掉）
 import * as art from './art.js';
 import { solidCanvas } from '../render/procedural.js';
 import { clamp, lerp, smooth, ease } from '../core/math.js';
@@ -19,10 +20,14 @@ export class Dialogue {
     this.anchor = null;
     this.bubble = layer.sprite(solidCanvas('#00000000'), 10, 10, 31, { a: 0 });
     this.tail = layer.sprite(art.tailCanvas(layer.dpr), 22, 14, 31, { a: 0 });
+    this.skipping = false;
+    this.skipBtn = layer.sprite(art.chipCanvas('跳过 ›', { s: layer.dpr, w: 60, h: 24, size: 12 }), 60, 24, 32, { a: 0 });      // 贴在气泡下面（update 里摆）
   }
 
   get active() { return this.th.has; }
   tap() { this.th.tapped = true; }
+  skip() { this.skipping = true; this.th.tapped = true; this.sfx.paper(0.05); }
+  skipHit(x, y) { return this.skipBtn.a > 0.3 && this.skipBtn.hit(x, y, 10); }
   open(anchor, topY = null) { this.anchor = anchor; this.topY = topY; }
   close() { this.anchor = null; this.topY = null; }
 
@@ -34,6 +39,7 @@ export class Dialogue {
 
   // 一句话：气泡弹出来，字一个个显出来；轻点继续
   async say(text, { auto = 0 } = {}) {
+    if (this.skipping) return;
     const th = this.th, maxW = Math.min(this.layer.vp.ui.w - 110, 300);
     const wr = art.wrapText(text, maxW);
     const n = [...text].length;
@@ -44,22 +50,22 @@ export class Dialogue {
     await this.clock.tween(0.3, (k) => { th.pop = k; }, ease.back);
     let shown = 0; th.typing = true;
     await this.clock.tween(n / 20, (k) => {
-      const want = th.tapped ? n : Math.floor(k * n + 0.001);
+      const want = th.tapped || this.skipping ? n : Math.floor(k * n + 0.001);
       if (want !== shown) { shown = want; this.raster(shown, false); if (shown % 2 === 1) this.sfx.pluck(); }
     }, ease.lin);
     if (shown !== n) this.raster(n, false);
     th.typing = false; th.tapped = false;
     this.raster(n, true);
-    await this.clock.untilOr(() => th.tapped, auto || 2.4 + n * 0.16);
+    await this.clock.untilOr(() => th.tapped || this.skipping, auto || 2.4 + n * 0.16);
     th.tapped = false;
-    await this.clock.tween(0.2, (k) => { th.exit = k; }, ease.in);
+    await this.clock.tween(this.skipping ? 0.1 : 0.2, (k) => { th.exit = k; }, ease.in);
     th.has = false; this.bubble.a = 0; this.tail.a = 0;
   }
 
   // 每帧：气泡浮在最高那颗头的上方（贴着屏幕边缘时往里收），小尖角指向说话人
   update() {
     const th = this.th;
-    if (!th.has) { this.bubble.a = 0; this.tail.a = 0; return; }
+    if (!th.has) { this.bubble.a = 0; this.tail.a = 0; this.skipBtn.a = 0; return; }
     const { W, H } = this.layer.vp, ui = this.layer.vp.ui, bs = this.bubble, m = this.m;
     let p = { x: ui.cx, y: H * 0.4, front: true };
     if (this.anchor) p = this.world.toScreen(this.anchor);
@@ -74,5 +80,8 @@ export class Dialogue {
     bs.s = sc; bs.x = cx; bs.y = bottom - (bh * sc) / 2; bs.a = a;
     const tl = this.tail;
     tl.s = sc; tl.r = 0; tl.x = clamp(hx, cx - bw / 2 + 24, cx + bw / 2 - 24); tl.y = bottom + 6 * sc; tl.a = bottom <= hy - 8 ? a : 0;
+    // "跳过"：紧贴气泡下沿，放在尖角的另一侧（不压尖角）；高度小于气泡和头顶之间的空隙（GAP），不压人
+    const sk = this.skipBtn, sw = sk.w, onRight = tl.x < cx;
+    sk.s = sc; sk.x = onRight ? cx + bw / 2 - sw / 2 : cx - bw / 2 + sw / 2; sk.y = bottom + 3 + sk.h / 2; sk.a = a * 0.95;
   }
 }

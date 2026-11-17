@@ -28,13 +28,15 @@ export class Card {
   /**
    * o: x,y,z 脚的位置 · w 宽（米）· flip 左右翻 · tint/shade/lit/ao/fog 明暗 · sway 草木摆幅
    *    shadow 是否投影 · core 纸芯厚度 · order 手动层次 · live 活物（有弹簧）· sink 脚下沉多少
+   *    crop [左, 上, 右, 下]（0..1）只用图的一部分（比如一长排房子只要近的那一段）
    */
   constructor(world, id, tex, o) {
     this.world = world; this.id = id; this.o = o;
-    this.uvRect = new THREE.Vector4(0, 0, 1, 1); o = { ...o, uvRect: this.uvRect };     // 材质们共用这一个矩形，换帧只改它
+    const [c0, r0, c1, r1] = o.crop || [0, 0, 1, 1];
+    this.uvRect = new THREE.Vector4(c0, 1 - r1, c1 - c0, r1 - r0); o = { ...o, uvRect: this.uvRect };     // 材质们共用这一个矩形，换帧只改它
     this.animData = o.anim || null; this.animM = o.animM || 1; this.frame = 0;
     if (this.animData) { this.w = this.animData.fw * this.animM; this.h = this.animData.fh * this.animM; }
-    else { this.w = o.w; this.h = o.h || (o.w * tex.image.height) / tex.image.width; }
+    else { this.w = o.w; this.h = o.h || (o.w * tex.image.height * (r1 - r0)) / (tex.image.width * (c1 - c0)); }
     this.group = new THREE.Group();
     this.sink = o.sink ?? 0.03;                         // 脚略微埋进地里，盖住接缝
     this.group.position.set(o.x, (o.y || 0) - this.sink, o.z);

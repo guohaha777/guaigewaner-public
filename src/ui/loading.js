@@ -14,15 +14,15 @@ import { clamp, smooth, ease } from '../core/math.js';
 import { FONT, FONT_SANS } from '../core/palette.js';
 import { BG, COLS, ROWS, PATTERN_PNG } from './loom-pattern.js';
 
-// ---- 章名牌上的字（换章时改这里）----
-const SERIES = ['拐个弯儿', '壮锦'];     // 系列名 · 篇名，中间用一个小圆点隔开
-const TITLE = '美女泉';                  // 章名
-const CHAPTER = 'PROLOGUE';              // 英文章标：序章 PROLOGUE，之后 CHAPTER 1…（主标题仍是章名）
+// ---- 章名牌上的字：每张地图自己写（maps/xxx/index.js 的 plate），这里是没写时的默认 ----
+//   series 系列名 · 篇名（中间一个小圆点）· title 章名 · chapter 英文章标（序章 PROLOGUE，之后 CHAPTER 1…）
+export const DEFAULT_PLATE = { series: ['拐个弯儿', '壮锦'], title: '美女泉', chapter: 'PROLOGUE' };
 const INK = '#3a1829', ACCENT = '#c4513f';
 
 // 竖排三列，顶对齐：右 = 系列名（小字，细黑体）· 中 = 章名（大字，宋体）· 左 = 英文章标（更小，顺时针转 90°）。
 // 简约：只有字和一个小圆点，没有边框和花边。整张牌子的字一张贴图画完。
-function titleCanvas(w, h, d) {
+export function titleCanvas(w, h, d, plate = DEFAULT_PLATE) {
+  const { series: SERIES = DEFAULT_PLATE.series, title: TITLE, chapter: CHAPTER } = plate;
   const [c, g] = cv(w * d, h * d); g.scale(d, d);
   const H1 = h * 0.5, S1 = H1 / (3 + 2 * 0.3), g1 = S1 * 0.3;                          // 章名：字大，竖排字距略松才透气；字号按三个字定，两个字的章名不会更大
   const S2 = Math.min(S1 * 0.3, w * 0.085), g2 = S2 * 0.34;                            // 系列名：字小，字距紧
@@ -48,6 +48,18 @@ function titleCanvas(w, h, d) {
   for (const ch of CHAPTER) { g.fillText(ch, x, 0); x += g.measureText(ch).width + track; }
   g.restore(); g.globalAlpha = 1;
   return { canvas: c, w, h };
+}
+
+// 让锦中心对称：取左上四分之一，左右、上下各翻一次拼成整幅（四角一样，花心在正中）。
+// 格子数是奇数时，中间那一列/行只出现一次，不会叠两遍
+function mirrorSymmetric(img) {
+  const W = img.width, H = img.height, hw = Math.ceil(W / 2), hh = Math.ceil(H / 2);
+  const c = document.createElement('canvas'); c.width = W; c.height = H;
+  const g = c.getContext('2d'); g.imageSmoothingEnabled = false;
+  g.drawImage(img, 0, 0, hw, hh, 0, 0, hw, hh);                                          // 左上
+  g.save(); g.translate(W, 0); g.scale(-1, 1); g.drawImage(img, 0, 0, hw, hh, 0, 0, hw, hh); g.restore();                  // 右上
+  g.save(); g.translate(0, H); g.scale(1, -1); g.drawImage(c, 0, 0, W, hh, 0, 0, W, hh); g.restore();                      // 下半 = 上半上下翻
+  return c;
 }
 
 // 每个格子是一张小纸卡：躺着时是薄薄一条，立起来就亮出色块图里它那一小块
@@ -89,6 +101,7 @@ export class Loading {
     this.layer = layer; this.clock = clock;
     this.progress = 0; this.w = 0; this.speed = 12; this.done = false; this.t = 0;
     this.revealT0 = -1; this.hidden = false; this.doneAt = -1; this.ready = false;
+    this.plateText = DEFAULT_PLATE;
     this.build();
   }
 
@@ -106,7 +119,7 @@ export class Loading {
     const tex = new THREE.Texture();
     tex.minFilter = tex.magFilter = THREE.NearestFilter; tex.generateMipmaps = false;
     const img = new Image();
-    img.onload = () => { tex.image = img; tex.needsUpdate = true; this.ready = true; };
+    img.onload = () => { tex.image = mirrorSymmetric(img); tex.needsUpdate = true; this.ready = true; };
     img.src = PATTERN_PNG;
 
     // 一格格的纸卡：按"织的先后"排好，织到哪就立起哪几个
@@ -166,12 +179,14 @@ export class Loading {
     // 章名牌：竖版，高随锦走，宽是高的 0.66
     const ph = Math.round(Math.min(ch * 0.6, cw * 1.2)), pw = Math.round(ph * 0.66);
     this.plate.w = pw; this.plate.h = ph; this.plate.x = ui.cx; this.plate.y = H * 0.5;
-    const t = titleCanvas(pw, ph, d);
+    const t = titleCanvas(pw, ph, d, this.plateText);
     this.title.setCanvas(t.canvas, pw, ph); this.title.x = ui.cx; this.title.y = H * 0.5;
     const ds = Math.max(5, Math.round(pw * 0.05));
     this.cue.setCanvas(art.diamondCanvas(ds, ACCENT, d), ds, ds); this.cue.x = ui.cx; this.cue.y = H * 0.5 + ph / 2 - ph * 0.085;    // 牌子下沿里一枚小菱形
   }
 
+  // 开屏是哪一章，牌子上就写哪一章（直接从某一章开始玩时）
+  setPlate(plate) { this.plateText = { ...DEFAULT_PLATE, ...plate }; if (this.vp) this.layout(this.vp); }
   setProgress(p) { this.progress = clamp(p, 0, 1); }
   setLoadMin(sec) { this.speed = ROWS / Math.max(0.2, sec); }
   // 织完了，牌子也浮出来了，才算可以点

@@ -17,6 +17,8 @@ export const SHARED = {
   uTime: { value: 0 },
   fogCol: { value: new THREE.Color('#e9ece3') },
   fogNear: { value: 16 }, fogFar: { value: 150 }, fogMax: { value: 0.7 },
+  // 贴地的雾：从 x 米开始、到 y 米最浓，最浓是 z。地图可以改（layout.js 的 ATMOS.lowFog）
+  lowFog: { value: new THREE.Vector3(15, 64, 0.9) },
   // 画外的雾：以 (x, z) 为中心，半径 r0 以内清楚，到 r1 完全化进雾里。地图可以改（world.setMist）
   mist: { value: new THREE.Vector4(1, -9, 13, 30) },
   // 对焦：x 是对焦的距离（米），y 是虚化强度。y = 0 就是眼睛看（不虚化）；只有相机屏幕和拍出来的照片才打开
@@ -24,7 +26,7 @@ export const SHARED = {
 };
 // 要用雾的材质把这个摊进 uniforms。fogMax：这张卡最多被远处的空气盖掉多少；mistK：受不受"画外的雾"影响（远山填 0）
 export const fogUniforms = ({ fogMax, mistK = 1 } = {}) => ({
-  fogCol: SHARED.fogCol, fogNear: SHARED.fogNear, fogFar: SHARED.fogFar, mist: SHARED.mist, focus: SHARED.focus,
+  fogCol: SHARED.fogCol, fogNear: SHARED.fogNear, fogFar: SHARED.fogFar, mist: SHARED.mist, focus: SHARED.focus, lowFog: SHARED.lowFog,
   fogMax: fogMax != null ? { value: fogMax } : SHARED.fogMax, mistK: { value: mistK },
 });
 
