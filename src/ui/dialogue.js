@@ -20,7 +20,7 @@ export class Dialogue {
     this.anchor = null;
     this.bubble = layer.sprite(solidCanvas('#00000000'), 10, 10, 31, { a: 0 });
     this.tail = layer.sprite(art.tailCanvas(layer.dpr), 22, 14, 31, { a: 0 });
-    this.skipping = false;
+    this.skipping = false; this.skipOk = true;                  // skipOk：这一句要不要给"跳过"（前两句不给，见 talk.js）
     this.skipBtn = layer.sprite(art.chipCanvas('跳过 ›', { s: layer.dpr, w: 60, h: 24, size: 12 }), 60, 24, 32, { a: 0 });      // 贴在气泡下面（update 里摆）
   }
 
@@ -79,9 +79,11 @@ export class Dialogue {
     const a = smooth(0, 0.35, th.pop) * (1 - smooth(0.3, 1, th.exit));
     bs.s = sc; bs.x = cx; bs.y = bottom - (bh * sc) / 2; bs.a = a;
     const tl = this.tail;
-    tl.s = sc; tl.r = 0; tl.x = clamp(hx, cx - bw / 2 + 24, cx + bw / 2 - 24); tl.y = bottom + 6 * sc; tl.a = bottom <= hy - 8 ? a : 0;
-    // "跳过"：紧贴气泡下沿，放在尖角的另一侧（不压尖角）；高度小于气泡和头顶之间的空隙（GAP），不压人
-    const sk = this.skipBtn, sw = sk.w, onRight = tl.x < cx;
-    sk.s = sc; sk.x = onRight ? cx + bw / 2 - sw / 2 : cx - bw / 2 + sw / 2; sk.y = bottom + 3 + sk.h / 2; sk.a = a * 0.95;
+    tl.s = sc; tl.r = 0; tl.x = clamp(hx, cx - bw / 2 + 24, cx + bw / 2 - 24 - (this.skipOk ? this.skipBtn.w : 0));
+    tl.y = bottom + 6 * sc; tl.a = bottom <= hy - 8 ? a : 0;                  // （有"跳过"时，上面的尖角让开右下角）
+    // "跳过"：紧贴气泡下沿的右侧（尖角让开它）；高度小于气泡和头顶之间的空隙（GAP），不压人
+    const sk = this.skipBtn, sw = sk.w;
+    sk.s = sc; sk.x = cx + bw / 2 - sw / 2;
+    sk.y = bottom + 3 + sk.h / 2; sk.a = this.skipOk ? a * 0.95 : 0;          // 永远在气泡右下角
   }
 }

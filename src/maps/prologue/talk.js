@@ -26,13 +26,14 @@ export function createTalk(ctx, S, { enabled, headOf, cues = {} }) {
       at.copy(headOf[lines[0].who]());
       hud.tips.clearAll();                                       // 气泡出现时，屏幕上不留别的字
       dlg.open(at, () => Math.min(...['a', 'b', 'c'].map((k) => world.toScreen(headOf[k]()).y)));      // 气泡落在三个人最高的头顶之上，不压人
-      for (const n of lines) {
-        if (dlg.skipping) break;                                 // 右上角"跳过"：剩下的句子不再出
+      for (const [i, n] of lines.entries()) {
+        if (dlg.skipping) break;
+        dlg.skipOk = i >= 2;                                     // 前两句不出"跳过"，从第三句起才有                                 // 右上角"跳过"：剩下的句子不再出
         await focus(n.who);
         if (n.cue && cues[n.cue]) cues[n.cue]();
         await dlg.say(n.text);
       }
-      dlg.close(); dlg.skipping = false;
+      dlg.close(); dlg.skipping = false; dlg.skipOk = true;
     },
 
     bark(id, life = 2.8) {
