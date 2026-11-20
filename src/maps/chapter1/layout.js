@@ -53,6 +53,16 @@ const HEDGE_W = 22;                         // 一条矮墙树丛的宽（墙高
 const COURT_W = 9;                          // 夯土院落的宽
 const BANYAN = { x: 14.5, z: -21 };         // 榕树的树脚：榕树下那一小片都按它摆，挪树只改这里
 
+// 门里那扇木格窗在世界里的位置（照后墙 room_wall 的摆法从图上换算的：x 左右、y 下上，米）；它后面那片暗上的洞比窗大一圈
+//（暗比后墙靠里 0.3 米，斜着看时洞和窗会错开一点，留出余量），多出来的被墙挡住
+const WINDOW = { x: [-5.25, -4.27], y: [2.34, 3.24] };
+const HOLE = { x0: WINDOW.x[0] - 0.3, x1: WINDOW.x[1] + 0.3, y0: WINDOW.y[0] - 0.12, y1: WINDOW.y[1] + 0.12 };
+const DARK = { x0: DOOR_X - 13, x1: DOOR_X + 13, y0: 0.8, y1: 5.1 };
+const dark = (id, x0, x1, y0, y1) => ({ id, tex: 'room_wall', on: 'house_old', behind: 2.8, pos: [(x0 + x1) / 2, HOUSE.z], wm: x1 - x0, h: y1 - y0, lift: y0,
+  crop: [0.03, 0.4, 0.19, 0.85], tint: '#5b4b60' });
+// 榕树下的石桌：三个闲聊的人按它摆
+const TABLE = [BANYAN.x + 2.3, BANYAN.z + 2.4];
+
 export const STANDING = [
   // ================= 远处：巷子尽头 =================
   { id: 'spool_tower', tex: 'spool_tower', pos: [0.4, -80], wm: 4.6, shadow: false, tint: '#e4deee', fogMax: 0.4 },      // 线轴楼：正对着巷子，从巷子尽头的树丛上面冒出来
@@ -96,9 +106,10 @@ export const STANDING = [
   // ================= 老屋 =================
   { id: 'house_old', tex: 'house_old', pos: HOUSE_AT, wm: HOUSE.w, ao: 0.9, shade: 0.04, shadowK: 0.7 },
   // ---- 门里（behind：在门洞后面几米，越大越靠里）。这屋子现在只是堆东西的地方：暗，落灰，只有窗里一束光落在箱子旁 ----
-  { id: 'room_dark', tex: 'room_wall', on: 'house_old', behind: 2.8, pos: [DOOR_X, HOUSE.z], wm: 26, h: 4.3, lift: 0.8,
-    crop: [0.03, 0.4, 0.19, 0.85], tint: '#5b4b60' },                                                                   // 垫在最里面的一大片暗：后墙够不到的地方也是屋里的暗，不会透出屋后的天
-  { id: 'room_sky', tex: 'room_daylight', on: 'house_old', behind: 2.6, pos: [DOOR_X - 1.05, HOUSE.z], wm: 1.3, h: 1.2, lift: HOUSE.floor + 0.93 },   // 木格窗外面的亮：窗格是镂空的，从格子里透出来（一块纯色，比窗大一圈，多出来的被墙挡住）
+  // 垫在最里面的一大片暗：后墙够不到的地方也是屋里的暗，不会透出屋后的天。对着木格窗的那一块挖空（四块拼成"回"字）：
+  // 窗格是镂空的，从格子里看出去就是屋后真的景——矮墙、树丛和天，跟着你走动错开，褪灰、回色也跟着整个村子
+  dark('room_dark', DARK.x0, DARK.x1, DARK.y0, HOLE.y0), dark('room_dark_top', DARK.x0, DARK.x1, HOLE.y1, DARK.y1),
+  dark('room_dark_l', DARK.x0, HOLE.x0, HOLE.y0, HOLE.y1), dark('room_dark_r', HOLE.x1, DARK.x1, HOLE.y0, HOLE.y1),
   { id: 'room_wall', tex: 'room_wall', on: 'house_old', behind: 2.5, pos: [DOOR_X + 0.33, HOUSE.z], wm: 11.84, anchor: 0.6446, lift: HOUSE.floor - WALL_FLOOR, tint: '#a99db4', shade: 0.3 },
   // ↑ 后墙：木格窗正对着门洞的左半。图左右接长过（打包脚本的 WIDEN，原来那面 5.2 米的墙在图上 0.42–0.86 处，anchor 就是它的中线），
   //   站在院子最左、最右往门里看，也看不到墙的边。墙根（墙和它脚下那条地板的交线）正好落在屋里的地面高度上：
@@ -122,9 +133,17 @@ export const STANDING = [
   { id: 'banyan_jar', tex: 'clay_jar', pos: [BANYAN.x - 2.2, BANYAN.z + 1.2], wm: 0.6, fog: 0.26, shadowK: 0.5 },
   { id: 'banyan_basket', tex: 'tree_basket', pos: [BANYAN.x - 1.5, BANYAN.z + 1.3], wm: 0.55, fog: 0.26, shadowK: 0.5 },
   { id: 'banyan_rack', tex: 'cloth_rack', pos: [20.03, -19.16], wm: 2.3, sway: 0.004, fog: 0.34, shadowK: 0.4 },
-  { id: 'banyan_umbrella', tex: 'leaf_umbrella', pos: [BANYAN.x + 3.2, BANYAN.z + 2.1], wm: 4.0, anchor: 0.72, sway: 0.003, fog: 0.24, shadowK: 0.4 },
-  { id: 'banyan_table', tex: 'stone_table', pos: [BANYAN.x + 2.3, BANYAN.z + 2.4], wm: 2.4, fog: 0.22, shadowK: 0.5 },
-  { id: 'banyan_stool', tex: 'plaza_stool', pos: [BANYAN.x + 1.7, BANYAN.z + 3.2], wm: 0.6, fog: 0.2, shadowK: 0.5 },
+  { id: 'banyan_umbrella', tex: 'leaf_umbrella', pos: [18.44, -19], wm: 4.0, anchor: 0.72, sway: 0.003, fog: 0.24, shadowK: 0.4 },      // 位置是用户在布局编辑器里摆的（2026-11-20：伞杆挪到阿婆身后偏右）
+  // 石桌边闲聊的三个人：尾声里"榕树那边，几个人在说闲话"的声音就是她们发出来的。先藏着，出了回忆、镜头跟着小狗转到榕树这边以后才显出来（GOSSIP.reveal）。
+  // 每人一张 4 帧的图集（frames: true），照 GOSSIP 的时间表循环换帧。
+  // wm 是一帧的宽（米）：站着的两位身高约 1.58 米，坐着的阿婆约 1.2 米。围腰阿姐站在桌子后面，另外两位在桌子前面一点
+  { id: 'talk_apron', tex: 'talk_apron', frames: true, pos: [TABLE[0] + 0.1, TABLE[1] - 0.5], wm: 1.12, fog: 0.24, shadowK: 0.4 },
+  { id: 'banyan_table', tex: 'stone_table', pos: TABLE, wm: 1.8, fog: 0.22, shadowK: 0.5 },      // 桌面高约 0.75 米，和人对得上
+  // 壮服阿婆坐在桌子右边的小板凳上（石凳比她的坐姿高一截，对不上）。板凳照她摆：她的落地点是脚，臀部在脚的右边 0.34 米、离地 0.32 米，
+  // 所以板凳的中线在她右边 0.34 米、比她靠后一点点，宽 0.45 米时凳面正好托住她。挪她的时候板凳要跟着挪
+  { id: 'banyan_stool', tex: 'plaza_stool', pos: [TABLE[0] + 0.95 + 0.34, TABLE[1] + 0.12], wm: 0.45, fog: 0.2, shadowK: 0.5 },
+  { id: 'talk_granny', tex: 'talk_granny', frames: true, pos: [TABLE[0] + 0.95, TABLE[1] + 0.15], wm: 0.82, fog: 0.22, shadowK: 0.4 },
+  { id: 'talk_plaid', tex: 'talk_plaid', frames: true, pos: [TABLE[0] - 1.0, TABLE[1] + 0.12], wm: 1.12, fog: 0.22, shadowK: 0.4 },      // 格衫阿姐站在桌子左边，边说边比划
   // 用户在布局编辑器里添的（2026-11-20）：树脚的草叶、院落门前的提篮和草、空地上的草（原来屋前还有一条长凳，用户后来让删了）
   { id: 'banyan_taro', tex: 'taro', pos: [14.82, -20.67], wm: 1.17, sway: 0.012, fog: 0.26, shadow: false },
   { id: 'banyan_fern', tex: 'fern', pos: [16.06, -20.33], wm: 1.5, sway: 0.014, fog: 0.26, shadow: false },
@@ -144,6 +163,23 @@ export const STANDING = [
   { id: 'lamp_leaves', tex: 'leaves_r', pos: [2.78, -17.6], wm: 1.1, shadow: false, sway: 0.01 },                        // 近处那盏花路灯脚下的一丛叶子
   { id: 'lamp_fern', tex: 'fern', pos: [2.67, -18.29], wm: 0.76, sway: 0.014, shadow: false },
 ];
+
+// ---- 石桌边的闲聊：一步一步循环 [停多久（秒）, [格衫阿姐, 壮服阿婆, 围腰阿姐] 这一步各放第几帧（0–3）] ----
+// 格衫阿姐：0 站着 · 1 摊手 · 2 扬手 · 3 收手；阿婆：0 听着 · 1 伸一只手接话 · 2 两手比划 · 3 收回；围腰阿姐：0 笑着听 · 1 低头 · 2 眯眼笑 · 3 抬头
+export const GOSSIP = {
+  cards: ['talk_plaid', 'talk_granny', 'talk_apron'],
+  steps: [
+    [0.45, [1, 0, 0]], [0.3, [2, 0, 0]], [0.4, [1, 0, 1]], [0.3, [3, 0, 1]],      // 格衫阿姐说
+    [0.45, [0, 1, 0]], [0.35, [0, 2, 2]], [0.45, [0, 1, 2]], [0.3, [3, 3, 3]],    // 阿婆接话，围腰阿姐笑
+    [0.9, [0, 0, 0]],                                                              // 都停一下
+  ],
+  // 她们什么时候显出来：出了回忆、小狗跑进雾里、镜头停在榕树上以后——榕树下的雾散开一些，人慢慢显出来。
+  // fade 人淡入多久 · clear 雾散多久（秒）· fog 散完以后，下面这些卡各自的雾剩下原来的几成 · band 榕树跟前那条贴地的雾带（ATMOS.bands 的第几条）和它剩几成
+  reveal: {
+    fade: 2.0, clear: 3.0, fog: 0.4, band: [0, 0.35],
+    cards: ['talk_plaid', 'talk_granny', 'talk_apron', 'banyan_table', 'banyan_umbrella', 'banyan_stool', 'banyan_rack', 'banyan_jar', 'banyan_basket', 'banyan_taro', 'banyan_fern', 'banyan'],
+  },
+};
 
 // ---- 摊在地上的 ----
 // 石板和巷道是同一张正俯视的图（floor：世界坐标的矩形 [x0, z0, x1, z1]，repeat：铺几遍，镜像着接）。
@@ -209,17 +245,22 @@ export const STATIONS = [
   { id: 'arrive', pos: [0.5, 1.6, -1.5], yaw: 0.27, pitch: -0.02 },      // 拐进来：站在巷子边上，斜看门口，右边是往里走的巷子
   { id: 'yard', pos: [-1.6, 1.6, -5.6], yaw: 0.38, pitch: 0.07 },        // 院子当中：这一章的拍法是放大，就站在这里用变焦看门里
   { id: 'stairs', pos: [-3.4, 1.6, -7.0], yaw: 0.09, pitch: 0.14 },      // 楼梯前
+  // 故事演完以后才去得了：空地上，正对着榕树下说闲话的人，离她们还有十米出头——走近了些，还是远远看着
+  { id: 'plaza', pos: [10.6, 1.6, -9.5], yaw: -0.6, pitch: -0.01 },
 ];
+export const NEARER = 3;                    // 上面"空地上"那一站是第几个
 // 从序章拐过来时站在这里（features/turn-corner.js）
 export const ENTRY = STATIONS[0];
 
 // 视角范围（弧度，正前方 -z 为 0）：左右各约 29°。开场已经向左转了 15°，所以往右能转得多——榕树和巷子都在右边
-export const LOOK = { yaw: 0.5, up: 0.5 };
+export const LOOK = { yaw: 0.5, yawMin: -0.66, up: 0.5 };      // yawMin：往右能多转一些（约 38°），榕树下石桌边的人才看得全
 
 // ---- 能走的地方（世界坐标，米）----
 export const WALK = {
   bounds: [-6.6, 2, 2.6, -7.6],                   // 院子里和巷口；不上楼（楼梯脚在 z ≈ -9.5）
   blocks: [[-5.0, -6.1, -3.8, -5.4]],             // 院子里那棵树的树干
+  // 故事演完以后能走的地方：多出巷口和右边那片空地（朝榕树走近一些），离石桌最近也有七八米。老屋那一块挖掉（不上楼、不钻到屋底下）
+  after: { bounds: [-6.6, 2, 12.6, -12.4], blocks: [[-5.0, -6.1, -3.8, -5.4], [-12, -13, 0.0, -7.6]] },
 };
 
 // ---- 小狗：开场从你身后的巷子跑进院子，跑上楼梯，进门在木箱旁嗅一嗅，再往左跑到门框后面不见了；故事尾声才从门里出来，跑到巷口回头看你一眼，再跑进榕树下的雾里 ----
@@ -239,7 +280,7 @@ export const DOG = {
 
 // 尾声看小狗跑远时你站在哪：就是开场的那个位置（巷子边）。镜头先看着门口（yaw），等它跑到巷口时转到 yawLane（锄头和它都在画面里），
 // 再跟着它往右转，转到 yawEnd 停住——它自己跑进画面深处的雾里
-export const SENDOFF = { pos: STATIONS[0].pos, yaw: 0.27, pitch: -0.02, yawLane: 0.09, yawEnd: -0.5, pitchEnd: 0.0 };
+export const SENDOFF = { pos: STATIONS[0].pos, yaw: 0.27, pitch: -0.02, yawLane: 0.09, yawEnd: -0.6, pitchEnd: 0.0 };
 
 // ---- 回忆里的她（年轻红姐）在屋外的那一段：背影穿过院子上楼，旅行箱放在门槛边，迈进门。进门以后的在 ROOM ----
 export const MEMORY = {
@@ -292,21 +333,18 @@ export const ROOM = {
     { id: 'in_chest_shadow', tex: 'soft_shadow', x: -1.58, d: 0.53, wm: 1.12, h: 0.15, y: -0.075, opacity: 0.75 },   // 木箱的接触影（三张箱子共用）
   ],
   // 会换着出的，先都藏着，流程里让它们出来。回忆里的东西留着颜色（屋里褪灰时只有她和她的东西有颜色）。
-  // 取布的四张（素材 角色与动作/10_年轻红姐_从箱中取布）是同一块画布：箱子画在同一个位置，她在箱子右边，一张接一张换就是动作。
-  // 所以四张的 x / d / y / wm 要一样（布局编辑器里它们编成一组，一起动）；y 是把画布往下放多少，让箱脚落在地板上。sink: 0：不往地里埋，和小狗那套图集的箱子才对得严
+  // 开盖和取布共用画布尺寸、箱脚位置和摆放深度，布局编辑器中一起移动。
   cast: {
-    // 进屋的那一下：箱子还合着，她跪在箱子右边、两手搭在箱盖前沿。这两张是单独的图（和后面的画布不是同一种画法），掀盖时淡着换过去
-    chestThen: { tex: 'chest_then', x: -1.6, d: 0.55, wm: 0.85 },                         // 没落灰的木箱，合着
-    her_kneel: { tex: 'hong_kneel', x: -0.86, d: 0.8, wm: 1.1 },                          // 跪着，两手伸向箱盖
-    her_open: { tex: 'hong_open', x: -1.06, d: 0.55, y: -0.118, wm: 1.96, sink: 0 },      // 1 开箱见锦：盖子掀开了，她两手伸向箱里的布
+    her_open: { tex: 'hong_open', x: -1.06, d: 0.55, y: -0.118, wm: 1.96, sink: 0 },      // 双手搭在合拢的箱盖上
+    her_lid: { tex: 'hong_lid', x: -1.06, d: 0.55, y: -0.118, wm: 1.96, sink: 0 },        // 手指托起箱盖前沿
     her_grasp: { tex: 'hong_grasp', x: -1.06, d: 0.55, y: -0.118, wm: 1.96, sink: 0 },    // 2 捏住布边
     her_draw: { tex: 'hong_draw', x: -1.06, d: 0.55, y: -0.118, wm: 1.96, sink: 0 },      // 3 提布过箱沿
     her_raise: { tex: 'hong_raise', x: -1.06, d: 0.55, y: -0.118, wm: 1.96, sink: 0 },    // 4 举布对窗：箱子空了。停在这一张等你拍
     her_hold: { tex: 'hong_hold', x: -0.6, d: 1.15, wm: 0.56 },                           // 站起来抱着布，转过身望着门外（你这边）
   },
-  // 取布怎么演：lid 进屋后箱子合着多久才掀开、掀开时淡多久（秒）；pace 每一张停多久再换下一张（秒：1→2、2→3、3→4）；aim 对焦框对准第 4 张画布从下往上多高（那块布）；
+  // lid 为双手搭盖、掀盖两帧各自停留的秒数；pace 为捏布、提布的停留时间。aim 对准举起的布。
   // head 她的头顶在第 4 张画布上的哪里 [从左往右, 从下往上]（0..1）：字条浮在这里
-  take: { lid: [1.1, 0.3], pace: [1.0, 0.5, 0.6], aim: 0.52, head: [0.86, 0.9] },
+  take: { lid: [1.1, 0.3], pace: [0.5, 0.6], aim: 0.52, head: [0.86, 0.9] },
   // 那只木箱：取布的画布上画着它，小狗跃出的图集（box_dog_jump，8 帧，每帧 640 × 340）里画的也是它。
   // 图集和"单独的一只箱子"（从图集最后一帧左半边裁的，她站起来、淡去以后留在原地）都照着画布上的箱子摆，画布挪了、放大了它们跟着：
   //   foot  箱子近处那只脚的脚底（图集的落地点）在画布上的哪里 [从左往右, 从下往上]（0..1）——在原图上量的：(389, 1523) / 1764 × 1629

@@ -27,7 +27,7 @@ export function applyAtmosphere(A) {
 }
 
 export function buildAtmosphere(scene, A) {
-  const out = { haze: null, rays: [], motes: null };
+  const out = { haze: null, rays: [], motes: null, bands: [] };      // bands：一条条雾带（和配置里的顺序一样），流程可以让某一条散开
 
   // 天边的亮雾：把天和地的交界化开，远山的脚浸在里面
   if (A.haze !== false) {
@@ -46,6 +46,7 @@ export function buildAtmosphere(scene, A) {
     }));
     m.scale.set(b.w, b.h, 1); m.position.set(b.x || 0, b.y || 0, b.z);
     m.renderOrder = orderOf(b.z) + 1.5; m.frustumCulled = false; scene.add(m);
+    out.bands.push(m);
   });
 
   // 光束、光斑

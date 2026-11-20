@@ -9,7 +9,8 @@ import { glowTexture, solidCanvas } from '../../render/procedural.js';
 import { buildAtmosphere } from '../../render/atmosphere.js';
 import { WalkMap } from '../../world/walkmap.js';
 import { Dog } from '../../world/dog.js';
-import { PAINTING, SKY, HOUSE, DOOR, STANDING, PATCHES, HILLS, ATMOS, ROOM_LIGHT, ROOM_DUST, STATIONS, ENTRY, LOOK, WALK, DOG, MEMORY, ROOM } from './layout.js';
+import { loopFrames } from '../../features/loop-frames.js';
+import { PAINTING, SKY, HOUSE, DOOR, STANDING, GOSSIP, PATCHES, HILLS, ATMOS, ROOM_LIGHT, ROOM_DUST, STATIONS, ENTRY, LOOK, WALK, DOG, MEMORY, ROOM } from './layout.js';
 import { STORY_SLOTS } from './story.js';
 import { runChapter1 } from './flow.js';
 
@@ -124,6 +125,7 @@ function addRoom(world) {
 function updateScene(dt, t, ctx) {
   const S = ctx.scene, cam = ctx.hud.camera;
   S.dog.update(dt, t);
+  S.gossip(t);                                                          // 石桌边的人接着聊
   for (const m of S.roomLight) m.material.uniforms.opacity.value = m.userData.base * S.house.rise;      // 光跟着老屋立起来才亮（开屏时房子还躺着，光不能先挂在半空）
   if (cam) cam.targets = S.focusTargets ? S.focusTargets(ctx) : [];
 }
@@ -134,13 +136,21 @@ function build(world, manifest) {
   world.addFollow(atmos.haze, atmos.hazeOff);
   world.tex.soft_shadow = makeTexture(glowTexture('34,20,40'));          // 接触影：一团程序画的暗（布局里 tex: 'soft_shadow'）
   world.tex.room_daylight = makeTexture(solidCanvas('#fff1cf'));         // 屋外的亮：垫在镂空的木格窗、墙缝后面（门里那扇窗、屋里那一间都用）
-  for (const s of STANDING) world.addStanding(s);
+  // frames: true 的是带图集的卡（石桌边闲聊的人）：图集的帧表在素材清单里，一帧多宽照布局里的 wm
+  for (const s of STANDING) world.addStanding(s.frames ? { ...s, anim: manifest[s.tex].anim, animM: s.wm / manifest[s.tex].anim.fw } : s);
+  const gossipers = GOSSIP.cards.map((id) => world.cards[id]);
+  for (const c of gossipers) c.setVisible(false);
   world.addPortal(DOOR.on, DOOR.rect);
   for (const p of PATCHES) world.addPatch(p);
 
   return {
     dog: new Dog(world, manifest),
     house: world.cards.house_old,
+    gossip: loopFrames(gossipers, GOSSIP.steps),
+    gossipers,                                                            // 说闲话的三个人：先藏着，出了回忆才显出来
+    // 她们显出来时雾散开一些：哪些卡的雾要散、榕树跟前那条雾带、各剩几成
+    reveal: { ...GOSSIP.reveal, cards: GOSSIP.reveal.cards.map((id) => world.cards[id]), band: atmos.bands[GOSSIP.reveal.band[0]], bandK: GOSSIP.reveal.band[1] },
+    walkAfter: new WalkMap(WALK.after.bounds, WALK.after.blocks.map(([x0, z0, x1, z1]) => ({ x0, z0, x1, z1 }))),      // 故事演完以后能走的地方
     chest: world.cards.chest,
     hoe: world.cards.hoe,
     roomLight: addRoomLight(world),

@@ -21,11 +21,12 @@ import { THREE, orderOf } from '../../render/gl.js';
 import { lerp, ease, clamp } from '../../core/math.js';
 import { fold, unfold } from '../../world/unfold.js';
 import { lower } from '../../features/photo.js';
+import { walkTo } from '../../features/walk.js';
 import { Greyout } from '../../features/greyout.js';
 import { fadeCard, swapCard, slideCard, tipOver } from '../../features/stage.js';
 import { glide, follow } from '../../features/camera-moves.js';
 import { Veil } from '../../ui/veil.js';
-import { STATIONS, MEMORY, HOUSE, DOOR, DOG, SENDOFF } from './layout.js';
+import { STATIONS, NEARER, MEMORY, HOUSE, DOOR, DOG, SENDOFF } from './layout.js';
 import { ZOOM_LOCK, HINTS, LINES, THREAD } from './content.js';
 
 const SNIFF = [0, 1, 5, 6, 7, 6, 5, 1];        // 小狗嗅的那几帧（dog_drink 图集，从 0 数）
@@ -48,6 +49,7 @@ export async function runChapter1(ctx, S, { entered = false } = {}) {
   const st0 = STATIONS[0];
   if (cfg.ref) {
     for (const c of world.list) c.rise = 1;
+    for (const c of S.gossipers) c.setVisible(true);                           // 对位、布局编辑器里要看得见
     rig.pos.set(...st0.pos); rig.yaw = st0.yaw; rig.pitch = st0.pitch;
     G.mode = 'walk'; hud.loading.hide(); hud.loading.hidden = true;
     return;
@@ -167,22 +169,19 @@ export async function runChapter1(ctx, S, { entered = false } = {}) {
   S.yardDust.visible = false; room.dust.visible = true;
   dog.show(false); dog.setIndoors(null); dog.setShadow(false);
   cam.setZoom(1.3);
-  fadeCard(clock, room.cast.chestThen, 1, 0.01);                               // 回忆里的木箱：还没落灰，合着
-  fadeCard(clock, room.cast.her_kneel, 1, 0.01);                               // 她已经在箱子边跪下了，两手搭在箱盖上
+  room.cast.her_open.setVisible(true);                                        // 同一张画布上的双手和闭箱，转头也保持接触
   await veil.open(clock, sec(1.1));
 
   // ---------- 5 屋里：落灰的现在，只有她和她的木箱有颜色。掀开箱盖，捏住布边，提过箱沿，举到窗前 ----------
   Object.assign(G, { cut: false, mode: 'walk', canCamera: true });
   const mem = room.cast, T = room.take;
-  // 掀开箱盖：合着的箱子和跪着的她是两张单独的图，淡着换成画布上的第 1 张（盖子掀开了，那块布就在箱里）
   await clock.wait(sec(T.lid[0]));
   sfx.paper(0.1, -0.2);
-  await Promise.all([fadeCard(clock, mem.chestThen, 0, sec(T.lid[1])), fadeCard(clock, mem.her_kneel, 0, sec(T.lid[1])), fadeCard(clock, mem.her_open, 1, sec(T.lid[1]))]);
-  // 取布：同一块画布上的四张，一张接一张直接换（箱子在原位不动；不淡入淡出，淡了两张会重影）
-  const next = async (a, b, wait) => { await clock.wait(sec(wait)); a.setVisible(false); b.setOpacity(1); b.setVisible(true); };
-  await next(mem.her_open, mem.her_grasp, T.pace[0]);                          // 两手捏住布边，余下的布还在箱里
-  await next(mem.her_grasp, mem.her_draw, T.pace[1]);                          // 布越过箱沿，纹样展开
-  await next(mem.her_draw, mem.her_raise, T.pace[2]);                          // 布已取出，举到窗前——回忆停在这一张，等你拍
+  mem.her_open.setVisible(false); mem.her_lid.setVisible(true);               // 手指扣住前沿，随盖抬起
+  const next = async (a, b, wait) => { await clock.wait(sec(wait)); a.setVisible(false); b.setVisible(true); };
+  await next(mem.her_lid, mem.her_grasp, T.lid[1]);                            // 掀开后捏住布边
+  await next(mem.her_grasp, mem.her_draw, T.pace[0]);                          // 布越过箱沿，纹样展开
+  await next(mem.her_draw, mem.her_raise, T.pace[1]);                          // 举到窗前，等你拍
 
   // 等你拍：对焦框锁住她举着的那块布
   const lift = mem.her_raise, AIM = T.aim;
@@ -290,9 +289,27 @@ export async function runChapter1(ctx, S, { entered = false } = {}) {
   gone = true; dog.show(false); fogU.value = 0;
   eye.stop();
   await glide(clock, rig, { yaw: SENDOFF.yawEnd, pitch: SENDOFF.pitchEnd, dur: sec(1.4) });       // 镜头停在雾里的榕树上
+  // 刚才那些话是谁说的：榕树下的雾散开一些，石桌边说闲话的人慢慢显出来
+  const RV = S.reveal, bandU = RV.band.material.uniforms.opacity, band0 = bandU.value;
+  const mists = RV.cards.flatMap((c) => [c.mat.uniforms.fog, c.mat.uniforms.mistK]).map((u) => [u, u.value]);
+  for (const c of S.gossipers) fadeCard(clock, c, 1, sec(RV.fade));
+  await clock.tween(sec(RV.clear), (k) => {
+    for (const [u, v] of mists) u.value = lerp(v, v * RV.fog, k);
+    bandU.value = lerp(band0, band0 * RV.bandK, k);
+  }, ease.inOut);
   G.dogBusy = false;
   Object.assign(G, { cut: false, mode: 'walk', canCamera: true });
   await clock.wait(sec(0.8));
   tips.show(HINTS.end, ctx.vp.ui.cx, ctx.vp.H * 0.12, 1e6, { size: 19, spacing: 8 });
-  G.next = null; G.free = true;
+  // 自由走动：能走的地方多出右边那片空地。点一下先朝她们走近些（NEARER 那一站），之后再点就在几站之间转着走；
+  // 这几站隔得远，走多久按路有多长算（引擎默认的那一步是按几米远配的）
+  S.walk = S.walkAfter;
+  const stroll = (i) => {
+    const st = STATIONS[i].pos, far = Math.hypot(st[0] - rig.pos.x, st[2] - rig.pos.z);
+    walkTo(ctx, i, clamp(far / 3.4, 1.25, 4));
+  };
+  ctx.onArrive = null;
+  ctx.onTapGround = () => { stroll(G.next ?? (G.station + 1) % STATIONS.length); return true; };
+  G.next = NEARER; G.free = true;
+  clock.wait(sec(3)).then(() => { if (G.next === NEARER && !G.moving && G.mode === 'walk') tip(HINTS.nearer, 5); });
 }
