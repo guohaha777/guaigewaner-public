@@ -23,11 +23,16 @@ export const SHARED = {
   mist: { value: new THREE.Vector4(1, -9, 13, 30) },
   // 对焦：x 是对焦的距离（米），y 是虚化强度。y = 0 就是眼睛看（不虚化）；只有相机屏幕和拍出来的照片才打开
   focus: { value: new THREE.Vector2(10, 0) },
+  // 褪色（回忆）：grey 是褪掉多少（0 原色 · 1 全灰）；greyZone = (x, z, 半径, 边宽)：这个圆以内的颜色先回来（半径从 0 长大 = 颜色从那一点漫开）。
+  // 写了 keep 的材质（小狗、有故事的东西、光）不褪
+  grey: { value: 0 },
+  greyZone: { value: new THREE.Vector4(0, 0, 0, 1) },
 };
-// 要用雾的材质把这个摊进 uniforms。fogMax：这张卡最多被远处的空气盖掉多少；mistK：受不受"画外的雾"影响（远山填 0）
-export const fogUniforms = ({ fogMax, mistK = 1 } = {}) => ({
+// 要用雾的材质把这个摊进 uniforms。fogMax：这张卡最多被远处的空气盖掉多少；mistK：受不受"画外的雾"影响（远山填 0）；keep：褪色时它不褪
+export const fogUniforms = ({ fogMax, mistK = 1, keep = 0 } = {}) => ({
   fogCol: SHARED.fogCol, fogNear: SHARED.fogNear, fogFar: SHARED.fogFar, mist: SHARED.mist, focus: SHARED.focus, lowFog: SHARED.lowFog,
   fogMax: fogMax != null ? { value: fogMax } : SHARED.fogMax, mistK: { value: mistK },
+  grey: SHARED.grey, greyZone: SHARED.greyZone, keep: { value: keep ? 1 : 0 },
 });
 
 export function makeTexture(src, mip = true) {

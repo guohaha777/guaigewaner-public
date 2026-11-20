@@ -33,9 +33,18 @@ export class Actor {
   // 整个人（连影子）的透明度：离开时慢慢淡掉
   setOpacity(v) { this.card.mat.uniforms.opacity.value = v; if (this.card.core) this.card.core.material.uniforms.opacity.value = v; this.card.shadowDirty = true; }
 
+  // 进屋 / 出屋：进了 hostId 那张卡的门洞以后，只从门洞里看得见（world.addPortal），层次排在屋里（behind：在门后面几米的那一层）。
+  // 所以它往旁边一拐，就被门框挡住了——是走到门框后面不见的，不是凭空消失。host 不给就是回到屋外
+  setIndoors(hostId = null, behind = 1) {
+    const w = this.world, on = !!hostId;
+    this.fixedOrder = on ? w.innerOrder(hostId, behind) : null;
+    w.throughPortal(this.card.mat, on); if (this.card.core) w.throughPortal(this.card.core.material, on);
+  }
+
   // ---------- 动作 ----------
   // opts: flip（左右）· loop · fps · clip（图集 JSON 里定义的剪辑，如 reaction / noticed）· dist（帧数跟着走的距离推进）
-  play(name, { flip, loop, fps, clip, dist = false } = {}) {
+  //       frames（自己点几帧来放，从 0 数：比如喝水那套里不伸舌头的几帧，就是低头嗅）
+  play(name, { flip, loop, fps, clip, frames: pick = null, dist = false } = {}) {
     const key = this.prefix + name, A = this.manifest[key].anim;
     this.card.setAtlas(this.world.tex[key], A, this.scales[name] ?? this.m);
     if (flip != null) this.card.setFlip(flip);
@@ -43,6 +52,7 @@ export class Actor {
     const c = clip && A.clips[clip];
     if (clip && !c) throw new Error(`${key} 里没有剪辑 ${clip}`);
     if (c) { frames = c.frames.map((n) => n - 1); durs = c.durationMs.map((ms) => ms / 1000); lp = loop ?? c.loop; }
+    if (pick) frames = pick;
     this.state = { name, A, clip, frames, durs, fps: fps ?? A.fps, loop: lp, i: 0, t: 0, done: false, dist, acc: 0, resolve: null };
     this.cur = name; this.setFrame(frames[0]);
   }
@@ -112,7 +122,7 @@ export class Actor {
       }
       if (s.frames[s.i] !== this.frameIdx) this.setFrame(s.frames[s.i]);
     }
-    c.mesh.renderOrder = orderOf(p.z) + 2; if (c.core) c.core.renderOrder = c.mesh.renderOrder - 0.5;
+    c.mesh.renderOrder = this.fixedOrder ?? orderOf(p.z) + 2; if (c.core) c.core.renderOrder = c.mesh.renderOrder - 0.5;
   }
 
   update(dt) { this.tick(dt); }

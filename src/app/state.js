@@ -13,5 +13,6 @@ export function createState() {
     dogDrinking: false, dogBusy: false, shotRefl: false, again: null,
     // 第一章用到的
     shotChest: false,    // 放到最大、拍下了门里的木箱
+    shotMemory: false,   // 拍下了回忆里她举着布的那一下
   };
 }

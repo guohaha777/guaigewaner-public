@@ -25,7 +25,7 @@ export async function lower(ctx) {
 // 把取景框里的画面渲染成一张图。region：主画面里取哪一块（默认就是取景框现在看的那块）；long：图的长边最多多少像素
 export function capture(ctx, { region = ctx.hud.camera.region, long = 1400 } = {}) {
   const { renderer, world, hud } = ctx, f = hud.camera.rect, sc = Math.min(2.5, long / Math.max(f.w, f.h)), pw = Math.round(f.w * sc), ph = Math.round(f.h * sc);
-  const rt = new THREE.WebGLRenderTarget(pw, ph);
+  const rt = new THREE.WebGLRenderTarget(pw, ph, { stencilBuffer: true });     // 带模板缓冲：门洞（world.addPortal）在照片里也管用
   const cam = world.frameCamera(region);
   renderer.setRenderTarget(rt); renderer.clear();
   hud.camera.focusFX(true); renderer.render(world.scene, cam); hud.camera.focusFX(false);     // 照片带着对焦和景深
@@ -51,7 +51,7 @@ export function regionAround(cam, points, margin = 0.2) {
 }
 
 // 按快门。地图可以挂 ctx.onShutter()，在截图前看看取景里有什么，返回这张照片拍到了什么：
-//   { story: '剧情位置的 id' | null, objects: ['物件 id', ...] }
+//   { story: '剧情位置的 id' | null, objects: ['物件 id', ...], note: '写在这张相纸上的一句话' }
 // story 有值 → 这张进相册夹的"剧情"、解锁对应位置；objects → 交给"记忆里的物件"去发现；什么都没拍到 → 进"留念"
 export async function shoot(ctx) {
   const { sfx, hud, gallery, collection, state: G } = ctx;
@@ -63,7 +63,7 @@ export async function shoot(ctx) {
   G.photos++;
   const photo = gallery.add(cv, { slot: shot.story });
   for (const id of shot.objects || []) collection.discover(id);
-  await hud.camera.addPhoto(cv);
+  await hud.camera.addPhoto(cv, shot.note);
   if (photo.kind === 'story') { const { got, total } = gallery.progress; hud.album.notify(`解锁剧情照片  ${got} / ${total}`); }
   G.shooting = false;
 }

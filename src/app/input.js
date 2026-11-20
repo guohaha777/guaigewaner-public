@@ -11,6 +11,7 @@ import { walkTo } from '../features/walk.js';
 import { keyAxis } from '../features/move.js';
 
 const RAD = Math.PI / 180;
+const STILL = { gx: 0, gy: 0 };
 
 export class Input {
   constructor(ctx) {
@@ -164,6 +165,10 @@ export class Input {
     return { x: clamp(k.x + s.x, -1, 1), y: clamp(k.y + s.y, -1, 1) };
   }
 
-  // 这一帧的倾斜：优先用真的重力感应，没有就用鼠标
-  tilt(sensor) { return platform.motionActive ? sensor : this.mouse; }
+  // 这一帧的倾斜：优先用真的重力感应，没有就用鼠标。
+  // 举着相机时不用鼠标代替：鼠标要去点快门、点对焦，画面跟着它漂就没法构图了（镜头慢慢回正，放下相机再恢复）
+  tilt(sensor) {
+    if (platform.motionActive) return sensor;
+    return this.mode === 'cam' ? STILL : this.mouse;
+  }
 }

@@ -177,6 +177,19 @@ export function printCanvas(photo) {
   return c;
 }
 
+// 在相纸上写一句话（note：一行或用 \n 分成几行）：压在照片下半截的一条暗带上。拍到了却差一步时，照片自己告诉你差什么
+export function printWithNote(print, note) {
+  const [c, g] = cv(print.width, print.height);
+  g.drawImage(print, 0, 0);
+  const lines = note.split('\n'), b = Math.round((print.width / 1.09) * 0.045), pw = print.width - b * 2, ph = print.height - b * 3.6;
+  const size = Math.min(pw / (Math.max(...lines.map((l) => [...l].length)) + 3), ph * 0.07), lh = size * 1.55, bh = lh * lines.length + size * 1.1;
+  const y0 = b + ph * 0.7 - bh / 2;
+  g.fillStyle = 'rgba(38,22,40,0.62)'; g.fillRect(b, y0, pw, bh);
+  g.font = `500 ${size}px ${FONT}`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = PAL.ivory;
+  lines.forEach((l, i) => g.fillText(l, print.width / 2, y0 + size * 0.55 + lh * (i + 0.5)));
+  return c;
+}
+
 // ---------- 织机（加载页） ----------
 
 // 梭：两头尖的纸片，朱砂色，带一小截线头

@@ -26,9 +26,10 @@ export class Rig {
   // 转头：dYaw、dPitch 已经换算成弧度。
   // 限的是"总朝向"（站位朝向 + 拖出来的偏移）离正前方不超过 limit：转得太偏，纸卡斜着看会严重变形，所以划一个最远范围；
   // 靠近边界时同样的拖动转得越来越少（橡皮筋），顶到头就是顶到头。
+  // limit.yawMin：往右最远到哪（负数）。不写就是左右一样远（-limit.yaw）
   look(dYaw, dPitch) {
     const L = this.limit;
-    this.lookYaw = limited(this.yaw + this.lookYaw, dYaw, -L.yaw, L.yaw, L.soft) - this.yaw;
+    this.lookYaw = limited(this.yaw + this.lookYaw, dYaw, L.yawMin ?? -L.yaw, L.yaw, L.soft) - this.yaw;
     this.lookPitch = limited(this.pitch + this.lookPitch, dPitch, -L.down, L.up, L.soft) - this.pitch;
   }
 

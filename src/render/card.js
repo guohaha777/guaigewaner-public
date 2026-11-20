@@ -14,7 +14,7 @@ const _v = new THREE.Vector3();
 
 export function cardMaterial(tex, o = {}) {
   return shader(CARD_FS, {
-    ...fogUniforms({ fogMax: o.fogMax, mistK: o.mistK }),
+    ...fogUniforms({ fogMax: o.fogMax, mistK: o.mistK, keep: o.keep }),
     uTime: SHARED.uTime, uSway: { value: config.still ? 0 : (o.sway || 0) * 2.4 }, uPhase: { value: o.phase || 0 },
     map: { value: tex }, tint: { value: new THREE.Color(o.tint || '#ffffff') },
     shadeCol: { value: new THREE.Color(o.shadeCol || '#5e3f6b') },
@@ -115,6 +115,12 @@ export class Card {
     if (this.shadow) { const uv = this.shadow.geometry.attributes.uv; const u0 = f < 0 ? 1 : 0; uv.setX(0, u0); uv.setX(1, 1 - u0); uv.setX(2, 1 - u0); uv.setX(3, u0); uv.needsUpdate = true; }
     this.shadowDirty = true;
   }
+
+  // 褪色（回忆）时这张卡留不留颜色
+  setKeep(on) { this.mat.uniforms.keep.value = on ? 1 : 0; if (this.core) this.core.material.uniforms.keep.value = on ? 1 : 0; }
+
+  // 整张卡（连纸芯和影子）的透明度：淡入淡出用
+  setOpacity(v) { this.mat.uniforms.opacity.value = v; if (this.core) this.core.material.uniforms.opacity.value = v; this.shadowDirty = true; }
 
   kick(v) { if (this.live) this.lean.v += v; }
   place(x, y, z) { this.group.position.set(x, y - this.sink, z); this.shadowDirty = true; }

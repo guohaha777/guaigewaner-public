@@ -3,6 +3,7 @@
 // 一张地图要做的事：
 //   world.addStanding(...) 摆立着的卡（按原图像素） / world.addPatch(...) 摊地面片 / world.addCard(...) 按世界坐标摆
 // 两种卡：场景卡脚踩在地上（y = 0）；配件贴在某张场景卡上（addStanding 的 on），和它同一层、跟着它一起立起来和躺下。
+// 配件还可以放在那张卡的后面（behind：往里几米）：门洞后面的屋内——后墙、箱子、人。走动时和门框前后错开，门里就有了深度。
 // 每张地图一个 World（自己的场景、相机、参考相机）；换章时新建一个，旧的 dispose() 掉。
 import { THREE, LAYER, SHARED, ORDER, UNIT, makeTexture, orderOf } from '../render/gl.js';
 import { Card, cardMaterial } from '../render/card.js';
@@ -62,38 +63,73 @@ export class World {
   // 原图够不到的地方（镜头身后、画外），写 pos = [x, z]（世界坐标，米）代替 at，配 wm。
   // on：贴在哪张卡上（那张卡的 id，要先摆）。挂在墙上、放在廊上、靠在柱脚的配件用它：at / lift 还是写"从参考机位看它在哪"，
   // 深度改成和那张卡同一层（看上去的位置和大小不变），并且跟着那张卡一起立起来、躺下。不写 on 的卡都应该脚踩地（lift 为 0）。
+  // behind：和 on 一起写，配件不贴在那张卡的面上，而是在它后面几米（屋里的后墙、箱子）。只画在它的后面：透过门洞、窗洞才看得见。
   addStanding(spec) {
-    const { id, tex, at, pos, wm, dx = 0, dz = 0, anchor = 0.5, elev = 0, lift = 0, liftPx = 0, on, ...style } = spec;
-    if (pos) return this.addCard(id, tex, { ...style, x: pos[0] + dx, y: elev + lift, z: pos[1] + dz, w: wm });
+    const { id, tex, at, pos, wm, dx = 0, dz = 0, anchor = 0.5, elev = 0, lift = 0, liftPx = 0, on, behind = 0, ...style } = spec;
+    if (pos) {                                       // 按世界坐标：on 的配件直接放到宿主那一层（z 换成宿主的），x / 高度照写的来
+      const o = { ...style, x: pos[0] + dx + (0.5 - anchor) * wm, y: elev + lift, z: pos[1] + dz, w: wm };   // anchor：接地点在图上的横向比例（树干不在图中间时）
+      return on ? this.addAttached(id, tex, o, on, { onGround: !lift, direct: true, behind }) : this.addCard(id, tex, o);
+    }
     const [u, v, pw] = at, p = this.painting.standing(u, v, pw || 100, { anchor, elev });
     const o = { ...style, x: p.x + dx, y: p.y + lift + liftPx * p.px, z: p.z + dz, w: wm ?? p.w };
     // 素材记了 foot（底边线比整张图的底边高多少，占图高的比例）：下沉这么多，让底边线（柱脚、墙脚）落在地上
     const foot = this.manifest[tex]?.foot;
     if (foot && !on) { o.footDrop = foot * o.w * this.manifest[tex].h / this.manifest[tex].w; o.y -= o.footDrop; }
-    return on ? this.addAttached(id, tex, o, on, !lift && !liftPx) : this.addCard(id, tex, o);
+    return on ? this.addAttached(id, tex, o, on, { onGround: !lift && !liftPx, behind }) : this.addCard(id, tex, o);
   }
 
   // 贴在 hostId 那张卡上的配件：比它靠前一点点（后摆的压在先摆的上面），跟着它立起来、躺下
   // onGround：配件是脚踩地的（没写 lift）：挪到宿主那一层以后脚还是在地面上，不跟着视线缩放高度
-  addAttached(id, tex, o, hostId, onGround = false) {
+  // direct：o 已经是世界坐标（addStanding 的 pos），只把深度换成宿主那一层
+  // behind：在宿主后面几米（屋里）。画在宿主之前、越靠里越先画；不投影子
+  addAttached(id, tex, o, hostId, { onGround = false, direct = false, behind = 0 } = {}) {
     const host = this.cards[hostId];
     if (!host) throw new Error(`${id}：要贴的 ${hostId} 还没摆（on 指的卡要写在它前面）`);
-    const n = this.attached.filter((a) => a.host === host).length;
-    const placed = this.painting.onPlane(o, host.o.z + 0.05 + 0.004 * n);
-    if (onGround) placed.y = o.y;
+    const n = this.attached.filter((a) => a.host === host).length, inner = behind > 0;
+    const z = inner ? host.o.z - behind : host.o.z + 0.05 + 0.004 * n;
+    const placed = direct ? { ...o, z } : this.painting.onPlane(o, z);
+    if (onGround || direct) placed.y = o.y;
     else placed.y -= host.o.footDrop || 0;          // 宿主为了柱脚落地下沉了多少，挂在它上面的东西（布、木箱）跟着下沉
+    if (inner) { placed.order = o.order ?? this.innerOrder(hostId, behind) + 0.001 * n; placed.shadow = o.shadow ?? false; }
     const card = this.addCard(id, tex, placed);
     card.host = host;
-    this.attached.push({ card, host, off: card.group.position.clone().sub(host.group.position), rise: 1 });
+    if (inner && host.portal) this.throughPortal(card.mat);
+    this.attached.push({ card, host, off: card.group.position.clone().sub(host.group.position), rise: 1, inner });
     return card;
   }
 
-  // 配件跟着它贴的那张卡转：那张卡绕自己的脚躺下 / 立起来，配件在它的面上，位置跟着转过去
+  // 门洞：hostId 这张卡上的一个矩形洞（[左, 下, 右, 上]，世界坐标的米，在卡的面上）。给了门洞，这张卡后面的东西（behind 的配件、屋里的光）
+  // 就只从洞里看得见：站得再偏，屋里的墙也不会从屋角外面露出来。做法是模板缓冲：画屋里之前先在洞的位置盖个章，画完再擦掉。
+  addPortal(hostId, [x0, y0, x1, y1]) {
+    const host = this.cards[hostId], hp = host.group.position, base = host.mesh.renderOrder;
+    const geo = new THREE.PlaneGeometry(x1 - x0, y1 - y0).translate((x0 + x1) / 2 - hp.x, (y0 + y1) / 2 - hp.y, 0);
+    const stamp = (ref, order) => {
+      const m = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({
+        colorWrite: false, depthTest: false, depthWrite: false, transparent: true, side: THREE.DoubleSide,
+        stencilWrite: true, stencilRef: ref, stencilFunc: THREE.AlwaysStencilFunc, stencilZPass: THREE.ReplaceStencilOp,
+      }));
+      m.renderOrder = order; m.frustumCulled = false; host.group.add(m);            // 挂在宿主身上：跟着它一起立起来、躺下
+    };
+    stamp(1, base - 1); stamp(0, base - 0.02);                                      // 屋里的层次都在这两层之间（innerOrder）
+    host.portal = true;
+    for (const a of this.attached) if (a.host === host && a.inner) this.throughPortal(a.card.mat);
+  }
+
+  // 让一个材质只从门洞里画出来（屋里的卡自动会；屋里的光由地图自己调一下）
+  // on = false：恢复成哪里都画得出来（角色从屋里走出来以后）
+  throughPortal(mat, on = true) { mat.stencilWrite = on; mat.stencilRef = 1; mat.stencilFunc = on ? THREE.EqualStencilFunc : THREE.AlwaysStencilFunc; mat.needsUpdate = true; }
+
+  // 屋里的东西画在第几层：夹在"宿主的前一层"和宿主之间（别的卡插不进来），越靠里越先画。屋里的光也按它排（见地图的 index.js）
+  innerOrder(hostId, behind) { return this.cards[hostId].mesh.renderOrder - 1 + 0.9 / (1 + behind); }
+
+  // 配件跟着它贴的那张卡转：那张卡绕自己的脚躺下 / 立起来，配件在它的面上，位置跟着转过去。
+  // 屋里的配件（inner）：宿主躺着时收进它的面里，立起来才退到后面——躺着的那一刻不会有东西沉到地面以下
   followHosts() {
     for (const a of this.attached) {
       if (a.rise === a.host.rise) continue;
       const k = a.rise = a.host.rise, ang = (k - 1) * Math.PI * 0.5, c = Math.cos(ang), s = Math.sin(ang), f = a.host.group.position, o = a.off;
-      a.card.group.position.set(f.x + o.x, f.y + o.y * c - o.z * s, f.z + o.y * s + o.z * c);
+      const oz = a.inner ? o.z * k : o.z;
+      a.card.group.position.set(f.x + o.x, f.y + o.y * c - oz * s, f.z + o.y * s + oz * c);
       a.card.rise = k;
     }
   }
@@ -101,6 +137,7 @@ export class World {
   // 把一张出图摊在地上
   addPatch(spec) {
     const { id, tex, rect, ...opts } = spec;      // rect：原图像素；或者 floor：世界坐标的矩形 [x0, z0, x1, z1]（米）
+    if (opts.repeat) this.tex[tex].wrapS = this.tex[tex].wrapT = THREE.MirroredRepeatWrapping;      // 要重复铺的图：镜像着接，没有接缝
     const m = groundPatch(this.painting, this.tex[tex], rect, opts);
     this.scene.add(m); this.patches[id] = { mesh: m, rect, water: !!opts.water };
     return m;
@@ -125,9 +162,11 @@ export class World {
     const skyMat = new THREE.MeshBasicMaterial({ map: this.tex.sky, depthTest: false, depthWrite: false, side: THREE.DoubleSide });
     const sky = new THREE.Mesh(new THREE.CylinderGeometry(400, 400, 420, 64, 1, true), skyMat);
     sky.renderOrder = ORDER.sky; sky.frustumCulled = false; S.add(sky); this.addFollow(sky, [0, 120, 0]);
+    this.skyMeshes = [sky];                                // 天的两块网格（圆筒、天顶）：回忆褪色时照着它们给天蒙一层灰（features/greyout.js）
     const capGeo = new THREE.CylinderGeometry(400, 400, 4000, 48, 1, false);     // 带顶盖，抬头到头也是天的颜色
     const uv = capGeo.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setXY(i, 0.5, 0.9995);   // 整块都取天最上面那一行（已经是纯色）
     const cap = new THREE.Mesh(capGeo, skyMat); cap.renderOrder = ORDER.sky; cap.frustumCulled = false; S.add(cap); this.addFollow(cap, [0, 326 + 2000, 0]);   // 比天的上沿低 4 米，压住接缝
+    this.skyMeshes.push(cap);
     // 云：自己慢慢飘
     const cl = [[-90, 62, -330, 150, 0.0], [50, 95, -340, 190, 0.1], [210, 70, -320, 130, 0.07], [-230, 100, -345, 170, 0.12], [20, 48, -300, 110, 0.05],
       [420, 84, -335, 160, 0.09], [-480, 72, -330, 140, 0.04], [640, 110, -345, 180, 0.11], [-700, 96, -340, 160, 0.06], [880, 66, -325, 130, 0.08], [-920, 104, -345, 170, 0.1]];

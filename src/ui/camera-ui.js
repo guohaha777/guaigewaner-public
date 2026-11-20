@@ -223,10 +223,11 @@ export class CameraUI {
 
   // ---------- 拍照 ----------
   // 拍到的照片裱成相纸，从取景框飞到缩略图的位置（相册夹里的数据由 features/photo.js 记到 Gallery）
-  addPhoto(canvas) {
+  // note：写在这张相纸上的一句话（差一步时的提醒）。有它的时候相纸多停一会儿让人读完；缩略图和相册夹里的照片上没有这句话
+  addPhoto(canvas, note = null) {
     const pr = art.printCanvas(canvas);
     const f = this.rect, asp = pr.height / pr.width, fw = Math.min(f.w, f.h / asp) * 0.84;
-    this.fly.setCanvas(pr, fw, fw * asp);
+    this.fly.setCanvas(note ? art.printWithNote(pr, note) : pr, fw, fw * asp);
     const from = { x: f.x + f.w / 2, y: f.y + f.h / 2 }, to = this.thumbSlot;
     this.flash.a = 0.95;
     this.clock.tween(0.3, (k) => { this.flash.a = 0.95 * (1 - k); }, ease.out);
@@ -234,7 +235,7 @@ export class CameraUI {
     return (async () => {
       await this.clock.wait(0.12);
       await this.clock.tween(0.35, (k) => { this.fly.a = k; this.fly.x = from.x; this.fly.y = from.y + (1 - k) * 14; this.fly.r = -0.02; }, ease.out);
-      await this.clock.wait(0.55);
+      await this.clock.wait(note ? 2.2 : 0.55);
       const s1 = 44 / Math.max(fw, fw * asp);
       await this.clock.tween(0.5, (k) => { this.fly.x = lerp(from.x, to.x, k); this.fly.y = lerp(from.y, to.y, k) - Math.sin(k * Math.PI) * 30; this.fly.s = lerp(1, s1, k); this.fly.r = lerp(-0.02, -0.12, k); }, ease.inOut);
       const tw = 44 / Math.max(1, asp);

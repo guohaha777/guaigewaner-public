@@ -17,6 +17,16 @@ float lightPool(vec2 xz){ return 1.0 - smoothstep(0.0, 1.0, length((xz - vec2(1.
 //   低：贴着地面的雾，越远越厚——远处的地面、房脚、山脚都浸在雾里，山从雾上冒出来
 export const FOG = `
 uniform vec3 fogCol; uniform float fogNear; uniform float fogFar; uniform float fogMax; uniform vec4 mist; uniform float mistK; uniform vec2 focus; uniform vec3 lowFog;
+uniform float grey; uniform vec4 greyZone; uniform float keep;
+// 褪色（回忆）：褪成带一点暖的灰，亮部略压、暗部略提（像旧纸）；greyZone 圆里的颜色先回来；keep 的东西不褪
+vec3 greyOut(vec3 c, vec3 w){
+  float g = grey * (1.0 - keep);
+  if (g <= 0.0) return c;
+  g *= smoothstep(greyZone.z - greyZone.w, greyZone.z, distance(w.xz, greyZone.xy));
+  float l = dot(c, vec3(0.299, 0.587, 0.114));
+  vec3 paper = vec3(l) * vec3(1.0, 0.975, 0.95) * 0.86 + 0.06;
+  return mix(c, paper, g);
+}
 // 景深：离对焦的距离差得越多（按倍数算），贴图取越糊的一层。
 // 要自然：差一倍以内都算清楚（景深够宽），再远才慢慢虚，最多虚 2.4 级——再多就成了一块块的色块
 float dofBias(vec3 w){
@@ -62,6 +72,7 @@ void main(){
   c *= mix(ao, 1.0, smoothstep(0.0, 0.2, vUv.y));                      // 靠近地面的一段压暗，卡才站得住
   c = mix(c, c * shadeCol, shade);                                       // 背光：往茄紫里压
   c += lit * vec3(0.08, 0.06, 0.025) * smoothstep(0.15, 1.0, vUv.y);    // 受光面提一点暖
+  c = greyOut(c, vW);                                                    // 回忆里褪色
   c = mix(c, fogCol, f);                                                 // 空气和雾
   c = mix(c, vec3(0.96, 0.93, 0.86), core);                              // 纸芯
   a *= 1.0 - smoothstep(0.86, 1.0, f) * 0.85;                            // 雾最浓处连轮廓也淡掉
@@ -88,6 +99,7 @@ void main(){
   vec3 c = mix(vec3(0.60, 0.54, 0.54), vec3(0.72, 0.66, 0.62), p);          // 和石板的平均色接近，片与片之间不露底
   c = mix(c, vec3(0.56, 0.63, 0.50), smoothstep(-12.0, -30.0, vW.z));      // 村里往后是草地
   c *= 0.94 + 0.08 * vnoise(vW.xz * 1.7) + 0.05 * vnoise(vW.xz * 9.0);     // 纸的浓淡
+  c = greyOut(c, vW);
   c = mix(c, fogCol, fogAmount(vW));
   gl_FragColor = vec4(c, 1.0);
 }`;
@@ -103,6 +115,7 @@ void main(){
   vec3 c = mix(t.rgb / max(t.a, 0.0001) * tint, flatCol.rgb, flatCol.a);
   float p = lightPool(vW.xz);
   c = mix(c * vec3(0.92, 0.88, 0.92), c * vec3(1.07, 1.03, 0.95), smoothstep(0.0, 0.6, p));
+  c = greyOut(c, vW);
   c = mix(c, fogCol, f);
   a *= 1.0 - smoothstep(0.8, 1.0, f);
   gl_FragColor = vec4(c * a, a);
@@ -241,11 +254,11 @@ void main(){
 
 // 光束：加色叠上去（预乘之后 alpha 填 0 就是纯加色），亮度缓慢起伏
 export const RAY_FS = `
-uniform sampler2D map; uniform float opacity; uniform float uTime; uniform float phase; uniform vec3 color;
+uniform sampler2D map; uniform float opacity; uniform float uTime; uniform float phase; uniform vec3 color; uniform float speed; uniform float depthK;
 varying vec2 vUv;
 void main(){
   float a = texture2D(map, vUv).a;
-  float breathe = 0.78 + 0.22 * sin(uTime * 0.45 + phase) + 0.08 * sin(uTime * 1.3 + phase * 2.1 + vUv.x * 6.0);
+  float breathe = 1.0 - depthK + depthK * (0.78 + 0.22 * sin(uTime * 0.45 * speed + phase) + 0.08 * sin(uTime * 1.3 * speed + phase * 2.1 + vUv.x * 6.0));
   gl_FragColor = vec4(color * a * opacity * breathe, 0.0);
 }`;
 
@@ -266,4 +279,14 @@ void main(){
   float d = length(gl_PointCoord - 0.5);
   float a = smoothstep(0.5, 0.0, d) * vA;
   gl_FragColor = vec4(vec3(1.0, 0.95, 0.8) * a * 0.55, 0.0);
+}`;
+
+// 回忆褪色时蒙在天上的一层：同一张天，褪成和别处一样的旧纸灰（features/greyout.js）。amount 0 = 看不见
+export const GREY_SKY_FS = `
+uniform sampler2D map; uniform float rep; uniform float amount; varying vec2 vUv;
+void main(){
+  vec3 c = texture2D(map, vec2(vUv.x * rep, vUv.y)).rgb;
+  float l = dot(c, vec3(0.299, 0.587, 0.114));
+  vec3 paper = vec3(l) * vec3(1.0, 0.975, 0.95) * 0.8 + 0.24;           // 天比地上的东西再提亮一点：像晒褪了色的纸，不是阴天
+  gl_FragColor = vec4(paper * amount, amount);
 }`;

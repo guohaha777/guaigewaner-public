@@ -1,143 +1,298 @@
-// 第一章 · 老屋 的流程（PRD 故事一｜老屋：看见）。从上往下读就是玩家经历的顺序：
+// 第一章 · 老屋 的流程（V5 回忆解锁版｜老屋：看见）。从上往下读就是玩家经历的顺序：
 //
-//   从序章穿过晾着的布拐进来（或者直接从这一章开始：开屏织锦 → 纸卡立起来）
-//   → 小狗先跑进院子，停在楼梯旁边的地面上等你
-//   → 举相机对着箱子：平常对焦框在箱子上晃，锁不住；放到最大才"滴"一声锁定 → 拍下（剧情照片）
-//   → 屏幕留在那一年：定格、显影；红姐（镜头外）的话一句句出
-//   → 对焦框自己慢慢飘向门边的锄头，锁定，锄头出声（线头，第一次教）
-//   → 放下相机：那块旧布已经挂在门口，亮回了颜色；小狗走到布下面蹭一蹭，坐下 → "壹｜老屋 · 完"，自由走动
+//   0 进来      从序章穿过晾着的布拐进来（或者直接从这一章开始：开屏织锦 → 纸卡立起来）
+//   1 小狗引路  它从你身后的巷子跑进院子，跑上楼梯，进门凑到墙角的木箱旁嗅一嗅，再往左跑到门框后面不见了
+//   2 拍开回忆  举相机看门里：木箱一开始锁不住，把取景放大一下（多少都算）就"滴"地锁定 → 拍下。
+//               没放大就拍到了箱子：这张相纸上写着"箱子里好像有什么。放大后拍照看看"
+//   3 褪色      四周灰下来，只有老屋和屋里还有颜色
+//   4 她走进来  相机放下来；彩色的她从你身边（拿相机的手的右边）走出来，拖着箱子穿过院子上楼，旅行箱放在门口，迈进门
+//               ——镜头跟着她进屋（门里的暗盖满画面，再亮起来就在屋里）
+//   5 屋里      屋里是落灰的现在，只有她和那只还没落灰的木箱有颜色：她跪在箱子边掀开箱盖，捏住布边、提过箱沿、举到窗前（后面是同一块画布上的四张连着换）
+//               ——停住，对焦框锁住她，等你拍（剧情照片）。
+//               可以转头、举着相机转着取景：转到画面快要露出屋子图以外的地方就停住（index.js 的 room.limits）
+//               拍下 → 她说话 → 颜色从她站的地方漫满屋里，她淡去，空了的箱子留在原地
+//   6 小狗带路  它原来一直躲在木箱里：从箱口探出头，蹬着箱沿跃出来（8 帧图集），落地跑出门，镜头跟着它回到屋外：颜色从门口漫回整个村子，那块布挂在门口，门里的木箱开着；
+//               它跑到巷口，锄头倒下，它回头看你一眼；榕树那边传来闲话和织机声，它朝那边跑去，化在榕树下的雾里。
+//               镜头一直跟着它，最后停在雾里的榕树上 → "壹｜老屋 · 完"，自由走动
 //
-// 内容（当年的照片、录音、红姐的话）在 content.js，摆放在 layout.js。
-import { THREE } from '../../render/gl.js';
-import { lerp, ease } from '../../core/math.js';
+// 摆在哪在 layout.js（MEMORY 是屋外的她，ROOM 是屋里那一间，SENDOFF 是看小狗跑远的机位），说什么在 content.js；
+// 通用的动作在 features/（褪色 greyout、纸卡演戏 stage、过场镜头 camera-moves）和 ui/veil.js（暗场）。
+import { THREE, orderOf } from '../../render/gl.js';
+import { lerp, ease, clamp } from '../../core/math.js';
 import { fold, unfold } from '../../world/unfold.js';
-import { PastScreen } from '../../features/past-screen.js';
-import { capture, regionAround } from '../../features/photo.js';
-import { STATIONS, PAINTING } from './layout.js';
-import { PAST, LINES, THREAD } from './content.js';
+import { lower } from '../../features/photo.js';
+import { Greyout } from '../../features/greyout.js';
+import { fadeCard, swapCard, slideCard, tipOver } from '../../features/stage.js';
+import { glide, follow } from '../../features/camera-moves.js';
+import { Veil } from '../../ui/veil.js';
+import { STATIONS, MEMORY, HOUSE, DOOR, DOG, SENDOFF } from './layout.js';
+import { ZOOM_LOCK, HINTS, LINES, THREAD } from './content.js';
 
-const LOCK_ZOOM = 3.7;          // 变焦拉到这么大（最大 4.2），箱子才对得上焦
+const SNIFF = [0, 1, 5, 6, 7, 6, 5, 1];        // 小狗嗅的那几帧（dog_drink 图集，从 0 数）
 
 export async function runChapter1(ctx, S, { entered = false } = {}) {
   const { world, hud, clock, sfx, platform, state: G, config: cfg } = ctx;
-  const rig = world.rig, cam = hud.camera, tips = hud.tips, dog = S.dog;
-  const ui = () => ctx.vp.ui, H = () => ctx.vp.H;
+  const rig = world.rig, cam = hud.camera, tips = hud.tips, dog = S.dog, cast = S.cast, P = S.path, room = S.room;
+  const fast = cfg.skip > 0;                                                   // 调试：过场一下子过完
+  const sec = (s) => (fast ? Math.min(s, 0.15) : s);
   const step = (pan) => sfx.patter(pan);
-  const card = (id) => world.cards[id];
-  const centerOf = (c, fy = 0.5) => new THREE.Vector3(c.group.position.x, c.group.position.y + (c.h + c.sink) * fy, c.group.position.z);
-  const chest = card('chest'), hoe = card('hoe'), cloth = card('cloth_color');      // cloth_color：只有 CLOTH.regainColor 打开时才有（原色版，叠在落灰那张上面）
-  const past = new PastScreen(hud);
-  const sceneUpdate = S.update;
-  S.update = (dt, t, c) => { sceneUpdate(dt, t, c); past.update(dt); };
+  const hint = (h) => (typeof h === 'string' ? h : platform.hasTouch ? h.touch : h.key);
+  // 提示出在哪：举着相机时贴着取景框的下沿，放下时在地面那一截（不压房子）
+  const tip = (h, life = 4) => tips.show(hint(h), ctx.vp.ui.cx, G.mode === 'cam' ? cam.rect.y + cam.rect.h - 28 : ctx.vp.H * 0.64, life);
+  // 一张卡上的一点（fy：从脚到头 0..1）在世界里、在屏幕上的位置；在不在取景框里
+  const pointOf = (c, fy = 0.5, fx = 0.5) => new THREE.Vector3(c.group.position.x + (fx - 0.5) * c.w, c.group.position.y + c.sink + c.h * fy, c.group.position.z);   // fx：从左往右 0..1，不写就是中线
+  const onScreen = (c, fy) => world.toScreen(pointOf(c, fy));
+  const inFrame = (c, fy) => { const p = onScreen(c, fy); return p.front && cam.inFrame(p, 10); };
 
-  // ---------- 对位模式：机位和视野与场景原图一致 ----------
+  // ---------- 对位模式（?ref=1）：站在开场的机位，卡全立着，什么都不演 ----------
+  const st0 = STATIONS[0];
   if (cfg.ref) {
     for (const c of world.list) c.rise = 1;
-    rig.pos.set(0, PAINTING.eye, 0); rig.yaw = 0; rig.pitch = -PAINTING.pitchDown * Math.PI / 180;
-    rig.limit = { yaw: 0.9, up: 0.4, down: 0.4, soft: 0.1 };
+    rig.pos.set(...st0.pos); rig.yaw = st0.yaw; rig.pitch = st0.pitch;
     G.mode = 'walk'; hud.loading.hide(); hud.loading.hidden = true;
     return;
   }
 
-  // ---------- 直接从这一章开始：开屏织锦，轻点后纸卡立起来（从序章拐过来时，这一步已经在布后面做完了）----------
-  const st0 = STATIONS[0];
+  // ---------- 0 直接从这一章开始：开屏织锦，轻点后纸卡立起来（从序章拐过来时，这一步已经在布后面做完了）----------
   if (!entered) {
+    const up = 3.6, back = st0.pos[2] + 4.6;                                   // 先在身后高处俯看，纸卡立起来的同时落到站位
     fold(world);
-    rig.pos.set(0, 3.6, 4.6); rig.pitch = -0.36;
+    rig.pos.set(st0.pos[0], up, back); rig.yaw = st0.yaw; rig.pitch = -0.36;
     if (cfg.skip) G.startTap = true;
     await clock.until(() => G.startTap);
     G.mode = 'intro';
     const lie = hud.loading.reveal();
     sfx.ambience();
-    const rising = unfold(ctx, world, { fast: cfg.skip > 0 });
-    clock.tween(2.4, (k) => { rig.pos.set(0, lerp(3.6, st0.pos[1], k), lerp(4.6, st0.pos[2], k)); rig.pitch = lerp(-0.36, st0.pitch, k); }, ease.inOut);
+    const rising = unfold(ctx, world, { fast });
+    clock.tween(2.4, (k) => { rig.pos.set(st0.pos[0], lerp(up, st0.pos[1], k), lerp(back, st0.pos[2], k)); rig.pitch = lerp(-0.36, st0.pitch, k); }, ease.inOut);
     await rising; await lie;
     clock.tween(0.7, (k) => { cam.handsShow = k; }, ease.back);
   }
 
-  // ---------- 小狗先进院子：跑到楼梯旁边的地面上，回头看你一眼，蹲下等你 ----------
+  // ---------- 1 小狗引路：跑进院子，在楼梯脚回头看你一眼，上楼，进门在木箱旁嗅一嗅，往左跑到门框后面不见了 ----------
   Object.assign(G, { mode: 'walk', cut: false, canCamera: true, dogBusy: true });
-  dog.at(S.path.run[0]); dog.show(true); dog.setShadow(true);
-  const dogIn = (async () => {
-    await dog.run(S.path.run, { speed: cfg.skip ? 30 : 4.6 }, { clock, onStep: step });
-    await dog.playOnce('lookback', { flip: -1, clip: 'lookback' });          // 回头看你一眼
-    dog.play('sit', { clip: 'sit', loop: true, flip: 1 });                    // 蹲下
-    G.dogBusy = false;
-  })();
   ctx.onTapCard = (c) => { sfx.paper(0.14); if (c.id === 'dog' && !G.dogBusy) dog.react(); };
-
-  // 点一下往前走：院子当中 → 楼梯脚下
-  G.next = 1;
-  ctx.onArrive = (i) => { if (!G.free) G.next = i === 1 ? 2 : i === 2 ? null : G.next; };      // 走到哪一站，下一下点哪就往前一站
-  clock.wait(4.5).then(() => { if (G.station === 0 && !G.moving && G.mode === 'walk') tips.show(platform.hasTouch ? '点一下，走近些' : '点一下，走近些 · 方向键也能走', ui().cx, H() * 0.5, 4); });
-  await dogIn;
-
-  // ---------- 门里的木箱：对焦框平常锁不住，放到最大才锁 ----------
-  const chestIn = () => { const p = world.toScreen(centerOf(chest)); return p.front && cam.inFrame(p, 10); };
-  S.focusTargets = () => (cam.camT > 0.9 && !G.shotChest ? [{ p: world.toScreen(centerOf(chest)), kind: cam.zoomCur >= LOCK_ZOOM ? 'lock' : 'hunt', rx: 0.16, ry: 0.16 }] : []);
-  let wide = null, wideRegion = null;                                          // 拍下箱子的同时存一张广一点的：包住箱子和门边的锄头，定格以后缩小、挪着看，锄头才在画面里
-  ctx.onShutter = () => {
-    if (!G.shotChest && cam.focus.locked && cam.zoomCur >= LOCK_ZOOM && chestIn()) {
-      G.shotChest = true;
-      const pts = [world.toScreen(centerOf(chest)), world.toScreen(centerOf(hoe, 0)), world.toScreen(centerOf(hoe, 1))];
-      wideRegion = regionAround(cam, pts, 0.25);
-      wide = capture(ctx, { region: wideRegion, long: 2400 });
-      return { story: 'old_cloth' };
+  const stairFoot = P.enter[P.enter.length - 1];
+  dog.at(P.enter[0]); dog.setOpacity(1); dog.show(true); dog.setShadow(true);
+  const dogLeads = (async () => {
+    await dog.run(P.enter, { speed: fast ? 30 : 4.8 }, { clock, onStep: step });
+    if (!fast) await dog.playOnce('lookback', { flip: -1, clip: 'lookback' });
+    dog.setShadow(false);                                                      // 上了楼梯，影子不再落在院子的地上
+    await dog.run([stairFoot, P.climb], { speed: fast ? 30 : 2.6 }, { clock, onStep: step });
+    dog.setIndoors('house_old');                                               // 进了门：先凑到墙角的木箱旁，低头嗅一嗅（告诉你该看哪）
+    await dog.run([P.climb, P.inside, P.sniff], { speed: fast ? 30 : 2.2 }, { clock, onStep: step });
+    if (!fast) {
+      dog.play('drink', { frames: SNIFF, fps: 5, loop: true, flip: -1 });      // 喝水那套里不伸舌头的几帧：低着头一点一点地嗅
+      await clock.wait(DOG.sniffFor);
     }
-    return {};
+    await dog.run([P.sniff, P.hide], { speed: fast ? 30 : 2.6 }, { clock, onStep: step });      // 再往左跑，从箱子跟前跑过，跑到门框后面看不见了
+    dog.show(false);
+  })();
+
+  // 点一下往前走：院子当中 → 楼梯前
+  G.next = 1;
+  ctx.onArrive = (i) => { if (!G.free && !G.shotChest) G.next = i === 1 ? 2 : i === 2 ? null : G.next; };
+  await dogLeads;
+  // 两条提示一前一后，不同时出：先说它去哪了；过一会儿你还站在原地，再说可以走近
+  if (G.mode === 'walk') tip(HINTS.door, 4);
+  clock.wait(6).then(() => { if (G.station === 0 && !G.moving && G.mode === 'walk' && !G.shotChest) tip(HINTS.closer); });
+
+  // ---------- 2 拍开回忆：木箱平常只是灰扑扑的一团，对焦框晃来晃去锁不住；把取景放大一下就锁得上 ----------
+  const chest = S.chest;
+  let zoomed = false;                                                          // 放大过一次就算数（多少都算，之后缩回去也算）
+  const sawZoom = () => { if (cam.zoom >= ZOOM_LOCK) zoomed = true; return zoomed; };      // 看的是你要的倍数（cam.zoom），不等镜头慢慢推到位
+  S.focusTargets = () => (cam.camT < 0.9 ? [] : [{ p: onScreen(chest), kind: sawZoom() ? 'lock' : 'hunt', rx: 0.3, ry: 0.3 }]);
+  // 箱子在取景框里按下快门：放大过 → 拍开回忆（这一张进"留念"）；没放大 → 这一下不白按，相纸上写着差哪一步
+  ctx.onShutter = () => {
+    if (!inFrame(chest)) return {};
+    if (sawZoom()) { G.shotChest = true; return {}; }
+    return { note: HINTS.peek };
   };
-  // 提示：先指一下箱子；举着相机、箱子在框里却一直锁不上，再告诉怎么放大
-  if (G.mode === 'walk') tips.show('门里有只木箱 · 举起相机看看', ui().cx, H() * 0.64, 4.5);      // 在地面那一截，不压房子和箱子
+  // 对着箱子晃了一会儿还没放大：提醒一次，隔一阵再提醒
   (async () => {
-    let hunting = 0, said = -99;
-    while (!G.shotChest) {
-      await clock.wait(0.25);
-      hunting = G.mode === 'cam' && chestIn() && cam.zoomCur < LOCK_ZOOM ? hunting + 0.25 : 0;
-      if (hunting > 2.5 && clock.t - said > 12) {
-        said = clock.t;
-        tips.show(platform.hasTouch ? '太远了，看不清 · 两根手指拉开放大' : '太远了，看不清 · 滚轮放大', ui().cx, cam.rect.y + cam.rect.h - 28, 3.5);
-      }
+    for (let hunting = 0; !G.shotChest; await clock.wait(0.25)) {
+      hunting = G.mode === 'cam' && cam.focus.kind === 'hunt' ? hunting + 0.25 : 0;
+      if (hunting >= 2.5) { tip(HINTS.zoom, 3.2); hunting = -6; }
     }
   })();
   await clock.until(() => G.shotChest);
 
-  // ---------- 屏幕留在那一年：定格、显影，红姐的话一句句出 ----------
-  G.holdView = true; tips.clearAll(); S.focusTargets = null;
-  await clock.until(() => !G.shooting);                                        // 拍下的那张飞进缩略图
-  await past.show(wide, { region: wideRegion, image: PAST.image ? world.tex[PAST.image].image : null, note: PAST.image ? '' : PAST.pendingNote });
-  for (const l of LINES) await past.say(l.text, l.hold);
+  // ---------- 3 褪色：四周都灰了，只有老屋和屋里的东西还有颜色 ----------
+  tips.clearAll(); S.focusTargets = null; ctx.onShutter = null; G.next = null;
+  await clock.until(() => !G.shooting);                                        // 等拍下的那张飞进缩略图
+  const grey = new Greyout(world);
+  grey.keep([S.house, ...world.list.filter((c) => c.host === S.house), ...MEMORY.keep.map((id) => world.cards[id])]);
+  // 从这里起你只是看着：相机自己放下来（灰下来的同时），她才是从你手边走出去的
+  G.cut = true; G.canCamera = false;
+  await clock.until(() => !G.moving);                                          // 你正在走的那一步先走完
+  const lowered = G.mode === 'cam' ? lower(ctx) : null;
+  await grey.fade(clock, sec(1.8));
+  await lowered; G.mode = 'cut';
 
-  // ---------- 线头：对焦框自己慢慢飘向门边的锄头，锁定，锄头出声 ----------
-  const hoeScreen = () => world.toScreen(centerOf(hoe, 0.45));                  // 锄头在主画面里的位置（镜头定格，不会变）
-  const hoeP = hoeScreen();
-  cam.setZoom(1);                                                              // 先把画面放到最宽，再把视线慢慢移到箱子和锄头中间，门边进到画面里
-  const mid = { x: (cam.region.x + cam.region.w / 2 + hoeP.x) / 2, y: (cam.region.y + cam.region.h / 2 + hoeP.y) / 2 };
-  await past.slideTo(mid, 1.8);
-  S.focusTargets = () => [{ p: past.toLive(hoeP), kind: 'lock', rx: 0.06, ry: 0.08 }];
-  const c0 = { x: cam.rect.x + cam.rect.w / 2, y: cam.rect.y + cam.rect.h / 2 };
-  await clock.tween(2.4, (k) => { const q = cam.mapToFrame(past.toLive(hoeP)); cam.fp = { x: lerp(c0.x, q.x, k), y: lerp(c0.y, q.y, k) }; }, ease.inOut);
-  await clock.until(() => cam.focus.locked);
-  sfx.loom(0.6);
-  await past.say(THREAD.sound, 3.6);
+  // ---------- 4 她走进来：从你身边（手的右边）走出来，拖着箱子穿过院子上楼，旅行箱放在门口，迈进门——镜头跟着她进屋 ----------
+  const W = MEMORY.walk, B = MEMORY.beside, her = cast.walk;
+  // 起点按你现在站的位置和朝向算：正前方 B.ahead 米、偏右 B.right 米（画面右下角，手的右边）
+  const face = rig.yaw + rig.lookYaw;
+  const from = [rig.pos.x - Math.sin(face) * B.ahead + Math.cos(face) * B.right, 0, rig.pos.z - Math.cos(face) * B.ahead - Math.sin(face) * B.right];
+  const far = Math.hypot(W.foot[0] - from[0], W.foot[2] - from[2]);
+  let walking = true;
+  clock.until(() => { her.mesh.renderOrder = orderOf(her.group.position.z) + 2; return !walking; });      // 她从近处走到远处：和院子里东西的前后遮挡跟着她走
+  her.place(...from);
+  fadeCard(clock, her, 1, sec(0.5));
+  await slideCard(clock, her, from, W.foot, sec(far / B.speed), { steps: Math.max(2, Math.round(far / B.stride)) });
+  await slideCard(clock, her, W.foot, W.top, sec(1.9), { steps: 6 });          // 贴着楼梯往上：一级一颠
+  walking = false;
+  fadeCard(clock, cast.suitcase, 1, sec(0.4));                                 // 旅行箱留在门槛边
+  // 跟进去：镜头走到楼梯前，门里的暗盖满画面
+  tips.clearAll();
+  const veil = new Veil(hud.layer), yard = { limit: rig.limit, walk: S.walk };
+  fadeCard(clock, her, 0, sec(0.7));                                           // 她迈进门里的暗处
+  await Promise.all([glide(clock, rig, { ...MEMORY.follow, dur: sec(1.5) }), clock.wait(sec(0.45)).then(() => veil.close(clock, sec(1.0)))]);
+  // 暗里把镜头换到屋里：只能转头和挪一小步；门口光里的灰关掉，屋里的灰打开
+  const here = room.view(ctx.vp);
+  rig.pos.set(...here.pos); rig.yaw = here.yaw; rig.pitch = here.pitch; rig.lookYaw = rig.lookPitch = rig.bob = rig.sway = 0;
+  S.walk = here.walk;
+  // 屋里能转多远每帧都重算：放下相机按整个屏幕、举起相机按取景框（放大了框里看到的更少，就能转得更远）。
+  // 放下相机、缩小取景以后范围变小了，镜头自己慢慢转回范围里
+  let inRoom = true, lookT = clock.t;
+  rig.limit = room.limits(rig, ctx.vp, cam);
+  clock.until(() => {
+    if (!inRoom) return true;
+    const dt = Math.min(0.05, clock.t - lookT), k = 1 - Math.exp(-dt * 9); lookT = clock.t;
+    if (G.cut) return false;                                                   // 过场里镜头归流程管
+    const L = (rig.limit = room.limits(rig, ctx.vp, cam)), yaw = rig.yaw + rig.lookYaw, pitch = rig.pitch + rig.lookPitch;
+    rig.lookYaw += (clamp(yaw, L.yawMin, L.yaw) - yaw) * k; rig.lookPitch += (clamp(pitch, -L.down, L.up) - pitch) * k;
+    return false;
+  });
+  S.yardDust.visible = false; room.dust.visible = true;
+  dog.show(false); dog.setIndoors(null); dog.setShadow(false);
+  cam.setZoom(1.3);
+  fadeCard(clock, room.cast.chestThen, 1, 0.01);                               // 回忆里的木箱：还没落灰，合着
+  fadeCard(clock, room.cast.her_kneel, 1, 0.01);                               // 她已经在箱子边跪下了，两手搭在箱盖上
+  await veil.open(clock, sec(1.1));
 
-  // ---------- 放下相机，回到现在 ----------
-  G.holdView = false;
-  const askLower = () => tips.show(platform.hasTouch ? '往下一滑，放下相机' : '按 Esc 放下相机', ui().cx, cam.rect.y + cam.rect.h - 28, 600);
-  const t1 = askLower();
-  await clock.until(() => G.mode !== 'cam');
-  tips.clear(t1); cam.fp = null; S.focusTargets = null;
-  await past.hide();
+  // ---------- 5 屋里：落灰的现在，只有她和她的木箱有颜色。掀开箱盖，捏住布边，提过箱沿，举到窗前 ----------
+  Object.assign(G, { cut: false, mode: 'walk', canCamera: true });
+  const mem = room.cast, T = room.take;
+  // 掀开箱盖：合着的箱子和跪着的她是两张单独的图，淡着换成画布上的第 1 张（盖子掀开了，那块布就在箱里）
+  await clock.wait(sec(T.lid[0]));
+  sfx.paper(0.1, -0.2);
+  await Promise.all([fadeCard(clock, mem.chestThen, 0, sec(T.lid[1])), fadeCard(clock, mem.her_kneel, 0, sec(T.lid[1])), fadeCard(clock, mem.her_open, 1, sec(T.lid[1]))]);
+  // 取布：同一块画布上的四张，一张接一张直接换（箱子在原位不动；不淡入淡出，淡了两张会重影）
+  const next = async (a, b, wait) => { await clock.wait(sec(wait)); a.setVisible(false); b.setOpacity(1); b.setVisible(true); };
+  await next(mem.her_open, mem.her_grasp, T.pace[0]);                          // 两手捏住布边，余下的布还在箱里
+  await next(mem.her_grasp, mem.her_draw, T.pace[1]);                          // 布越过箱沿，纹样展开
+  await next(mem.her_draw, mem.her_raise, T.pace[2]);                          // 布已取出，举到窗前——回忆停在这一张，等你拍
 
-  // 那块旧布已经挂在门口，亮回了原来的颜色；小狗走到布下面蹭一蹭，坐下
-  sfx.paper(0.12);
-  if (cloth) clock.tween(1.6, (k) => { cloth.mat.uniforms.opacity.value = k; if (cloth.core) cloth.core.material.uniforms.opacity.value = k; }, ease.inOut);
+  // 等你拍：对焦框锁住她举着的那块布
+  const lift = mem.her_raise, AIM = T.aim;
+  S.focusTargets = () => (cam.camT > 0.9 && !G.shotMemory ? [{ p: onScreen(lift, AIM), kind: 'lock', rx: 0.3, ry: 0.3 }] : []);
+  ctx.onShutter = () => {
+    if (G.shotMemory || !inFrame(lift, AIM)) return {};
+    G.shotMemory = true;
+    return { story: 'old_cloth' };                                             // 这一张进"剧情"：是你自己的构图
+  };
+  clock.wait(3.5).then(() => { if (!G.shotMemory) tip(HINTS.memory, 5); });
+  await clock.until(() => G.shotMemory);
+
+  // 她这才把话说出来
+  tips.clearAll(); S.focusTargets = null; ctx.onShutter = null;
+  await clock.until(() => !G.shooting);
+  G.cut = true; G.canCamera = false;
+  if (G.mode === 'cam') await lower(ctx);
+  G.mode = 'cut';
+  let who = lift;                                                              // 现在是哪一张姿势在场
+  // 第 4 张画布上连着箱子：她换姿势、淡去之前，先把单独的那只箱子垫在画布后面（一模一样的位置），画布淡了箱子还在
+  const keepBox = () => { room.box.setOpacity(1); room.box.setVisible(true); };
+  if (cfg.talk) {
+    const dlg = hud.dialogue, head = pointOf(who, T.head[1], T.head[0]);
+    dlg.skipping = false; dlg.open(head);
+    for (const l of LINES) {
+      if (dlg.skipping) break;
+      if (l.pause) await clock.wait(l.pause);
+      if (l.pose) { keepBox(); await swapCard(clock, who, mem[l.pose], 0.4); who = mem[l.pose]; head.copy(pointOf(who, 1)); }
+      await dlg.say(l.text);
+    }
+    dlg.close(); dlg.skipping = false;
+  } else await clock.wait(0.8);
+
+  // 颜色从她站的地方漫满屋里（屋外还灰着）；她淡去，空了的箱子留在原地
+  const stood = pointOf(who, 0, who === lift ? T.head[0] : 0.5);
+  const warm = grey.spread(clock, stood.x, stood.z, 12, sec(2.6));
+  keepBox();
+  fadeCard(clock, who, 0, sec(1.6));
+  await warm;
+  await clock.wait(sec(0.4));
+
+  // ---------- 6 小狗原来一直躲在木箱里：这时从箱口探出头，蹬着箱沿跃出来，贴着你身边跑出门；镜头跟着它回到屋外 ----------
   G.dogBusy = true;
-  await dog.run([dog.position.clone(), S.path.cloth], { speed: 1.1, anim: 'walk' }, { clock, onStep: step });
-  await dog.playOnce('nuzzle', { flip: -1, fps: 9 });
-  dog.play('sit', { clip: 'sit', loop: true, flip: -1 });
+  const run = (pts, speed) => dog.run(pts, { speed: fast ? 30 : speed }, { clock, onStep: step });
+  const span = room.limits(rig, ctx.vp, null), J = room.jump;                  // 放下相机时能转到哪；它跃出来的那套图集
+  const midX = (J.at.x + J.land.x) / 2;                                        // 镜头对着木箱和它落地处的当中：探头、跃出、落地都在画面里
+  await glide(clock, rig, { yaw: clamp(Math.atan2(rig.pos.x - midX, rig.pos.z - J.at.z), span.yawMin, span.yaw), pitch: here.pitch, dur: sec(0.8) });
+  // 图集每一帧里都画着箱子（和原地那只一模一样）：换上图集，箱口就探出个头；一帧一帧放完，它已经落地、朝右小跑
+  room.box.setVisible(false); J.card.setFrame(0); J.card.setOpacity(1); J.card.setVisible(true);
+  sfx.paper(0.08, -0.3);
+  await clock.wait(sec(J.peek));
+  for (let i = 0; i < J.dur.length; i++) {
+    J.card.setFrame(i);
+    if (i === J.dur.length - 2) step(-0.2);                                    // 落地的那一下
+    await clock.wait(sec(J.dur[i]));
+  }
+  // 换回原地的箱子和平常的它：从图集最后一帧它在的地方接着跑
+  J.card.setVisible(false); room.box.setVisible(true);
+  dog.fixedOrder = null; dog.play('run', { loop: true, flip: 1 });
+  dog.at(J.land); dog.setOpacity(1); dog.show(true);
+  let eye = follow(clock, rig, () => dog.position, { min: span.yawMin, max: span.yaw, lag: 0.4 });
+  const leaves = run([J.land, ...J.out], 3.2);                                 // 朝你跑过来，从你右边出门
+  await clock.wait(sec(0.8));
+  await Promise.all([leaves, veil.close(clock, sec(0.55))]);
+  eye.stop();
+  // 暗里回到屋外：站在巷子边（开场的位置），看着门口。屋外还灰着，颜色从门口漫开
+  rig.pos.set(...SENDOFF.pos); rig.yaw = SENDOFF.yaw; rig.pitch = SENDOFF.pitch; rig.lookYaw = rig.lookPitch = rig.bob = rig.sway = 0;
+  inRoom = false; rig.limit = yard.limit; S.walk = yard.walk; G.station = 0;
+  S.chest.setVisible(false); cast.chestAfter.setVisible(true);                 // 门里那只木箱：现在是开着的、空了
+  S.yardDust.visible = true; room.dust.visible = false;
+  dog.at(P.inside); dog.setIndoors('house_old');                               // 它正从门里出来
+  const door = [(DOOR.rect[0] + DOOR.rect[2]) / 2, HOUSE.z];
+  grey.spread(clock, door[0], door[1], 0, 0);                                  // 屋外从头漫起（屋里那一片已经看不到了）
+  veil.open(clock, sec(0.8)).then(() => veil.dispose());
+  const colour = grey.bloom(clock, door[0], door[1], sec(3.6));                // 颜色从门口漫回整个村子
+  fadeCard(clock, cast.suitcase, 0, sec(1.2));                                 // 她的旅行箱淡出
+  fadeCard(clock, cast.brocade, 1, sec(1.6));                                  // 那块布留了下来：挂在门口，亮着原来的颜色
+  const toLane = clock.wait(sec(0.6)).then(() => glide(clock, rig, { yaw: SENDOFF.yawLane, dur: sec(2.6) }));   // 镜头慢慢从门口转向巷口：锄头和小狗都在画面里
+  await run([P.inside, P.climb], 2.4);
+  dog.setIndoors(null);
+  await run([P.climb, stairFoot], 3);
+  dog.setShadow(true);
+  await run([stairFoot, P.wait], 4.6);
+  dog.play('sit', { clip: 'sit', loop: true, flip: 1 });
+  await Promise.all([colour, toLane]);
+  await clock.wait(sec(0.3));
+  await tipOver(clock, S.hoe, MEMORY.hoeFall, { dur: sec(0.5), onLand: () => sfx.thump(0.3) });      // 门边的锄头"哐"地倒下
+  await dog.playOnce('lookback', { flip: 1, clip: 'lookback' });               // 它回头看你一眼
+  await clock.wait(sec(0.4));
+  sfx.loom(0.6);
+  THREAD.sound.split('\n').forEach((line, i) => tips.show(line, ctx.vp.ui.cx, ctx.vp.H * 0.2 + i * 26, THREAD.hold, { size: 13, spacing: 3 }));   // 榕树那边的闲话和织机声（现在只有字）。一行一条：提示的字不会自己换行
+  await clock.wait(sec(1.8));
+
+  // 它朝声音跑去：穿过空地，越跑越淡，化在榕树下的雾里。镜头跟着它转，转到头就停住，看着它跑进深处
+  const end = P.mist[P.mist.length - 1], F = DOG.fade, fogU = dog.card.mat.uniforms.fog;
+  let gone = false;
+  clock.until(() => {
+    const d = Math.hypot(dog.position.x - end.x, dog.position.z - end.z);
+    fogU.value = F.fogMax * (1 - clamp(d / F.fog, 0, 1));
+    dog.setOpacity(clamp(d / F.gone, 0, 1));
+    return gone;
+  });
+  eye = follow(clock, rig, () => dog.position, { min: SENDOFF.yawEnd, max: 0.4, lag: 0.55 });
+  await run([P.wait, ...P.mist], 4.4);
+  gone = true; dog.show(false); fogU.value = 0;
+  eye.stop();
+  await glide(clock, rig, { yaw: SENDOFF.yawEnd, pitch: SENDOFF.pitchEnd, dur: sec(1.4) });       // 镜头停在雾里的榕树上
   G.dogBusy = false;
-  tips.show(THREAD.after, ui().cx, H() * 0.5, 4.2);
-  await clock.wait(4.4);
-  tips.show('壹｜老屋 · 完', ui().cx, H() * 0.12, 1e6, { size: 19, spacing: 8 });
+  Object.assign(G, { cut: false, mode: 'walk', canCamera: true });
+  await clock.wait(sec(0.8));
+  tips.show(HINTS.end, ctx.vp.ui.cx, ctx.vp.H * 0.12, 1e6, { size: 19, spacing: 8 });
   G.next = null; G.free = true;
 }
