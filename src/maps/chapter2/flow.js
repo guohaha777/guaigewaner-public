@@ -1,7 +1,7 @@
 // 第二章 · 田边 的流程（白天下地、晚上织布；白天和晚上用转盘换）。从上往下读就是玩家经历的顺序：
 //
 //   0 进来      从第一章穿过甘蔗地过来（maps/chapter1/exit.js → enter.js），或者直接从这一章开始：开屏织锦 → 纸卡立起来
-//   1 循声      田里没有人，晾架的竹竿上是空的。田棚下只剩一只矮凳、几捆草药；"啪、啪"的摔打声从棚下来（字幕标方向，跟着你转头变）。小狗蹲在棚子前面闻
+//   1 循声      田里没有人，晾架的竹竿上是空的。田棚下只剩一只矮凳、几捆草药，小狗蹲在棚子前面闻
 //   2 拍开回忆  举相机对准棚下，对焦框锁定，拍下（这一张进"留念"）
 //   3 褪色      【过场，可跳过】四周褪成做旧的土黄，只有田棚那块泥坪和她锄的那块菜畦还是彩色的。棚下，黑衣阿婆在摔打草药；彩色的她在菜畦里锄地，锄了几下，扛着锄头走过来，
 //               把锄头靠在柱子上，坐到阿婆对面喝水
@@ -24,22 +24,21 @@ import { fadeCard, slideCard } from '../../features/stage.js';
 import { glide, follow } from '../../features/camera-moves.js';
 import { Cutscene } from '../../features/cutscene.js';
 import { STATIONS, NIGHT_STATIONS, LOOK, NIGHT_LOOK, MEMORY, NIGHT, TURN, TURN_PATCHES, DISC, YARD, PATH, LENS, BAY } from './layout.js';
-import { SOUNDS, HINTS, DAY_LINES, LINES, THREAD, MOTIFS, NIGHT_NOTES } from './content.js';
+import { HINTS, DAY_LINES, LINES, THREAD, MOTIFS, NIGHT_NOTES } from './content.js';
 
 const SNIFF = [0, 1, 5, 6, 7, 6, 5, 1];        // 小狗嗅的那几帧（dog_drink 图集，从 0 数）
 // 棚下那段戏：一拍一个样子 [她坐着的第几帧, 阿婆的第几帧]。她：0 喝水 · 1 探身问 · 2 照着比划；阿婆：-1 摔打（两帧来回）· 2 抬头 · 3 拿草茎比划
 const PLAY = [[0, -1], [1, -1], [1, 2], [1, 3], [2, 3], [2, 2]];
 
 export async function runChapter2(ctx, S, { entered = false } = {}) {
-  const { world, hud, clock, sfx, platform, state: G, config: cfg } = ctx;
+  const { world, hud, clock, sfx, state: G, config: cfg } = ctx;
   const rig = world.rig, cam = hud.camera, tips = hud.tips, dog = S.dog, mem = S.mem, night = S.night, sky = S.sky, tt = S.tt, P = S.path;
   const M = MEMORY, N = NIGHT, T = TURN, tod = SHARED.tod.value, meadow = S.meadow.uniforms;
   const fast = cfg.skip > 0;                                                   // 调试：过场一下子过完
   const step = (pan) => sfx.patter(pan);
-  const hint = (h) => (typeof h === 'string' ? h : platform.hasTouch ? h.touch : h.key);
   // 压在天上的小字：白天的天是骨白的，字用茄紫、垫一圈浅晕；天黑了换回浅色的字
   const onSky = (o = {}) => (tod.y > 0.5 ? { size: 13, spacing: 3, ...o } : { size: 13, spacing: 3, color: '#3a2440', shadow: 'rgba(255,250,240,0.9)', weight: 600, ...o });
-  const tip = (h, life = 4) => tips.show(hint(h), ctx.vp.ui.cx, G.mode === 'cam' ? cam.rect.y + cam.rect.h - 28 : ctx.vp.H * 0.64, life);
+  const tip = (text, life = 4) => tips.show(text, ctx.vp.ui.cx, G.mode === 'cam' ? cam.rect.y + cam.rect.h - 28 : ctx.vp.H * 0.64, life);
   const inFrame = (p, pad = 8) => { const q = world.toScreen(p); return q.front && cam.inFrame(q, pad); };
   const yawTo = (x, z) => Math.atan2(-(x - rig.pos.x), -(z - rig.pos.z));      // 从你站的地方看向 (x, z) 要朝哪（向左为正）
   // 取景框的中心看过去是哪个方向（世界里的单位向量）
@@ -175,22 +174,6 @@ export async function runChapter2(ctx, S, { entered = false } = {}) {
   dog.play('drink', { frames: SNIFF, fps: 5, loop: true, flip: 1 });
   G.next = 1;
   ctx.onArrive = (i) => { if (!G.free && !G.shotEave) G.next = i === 1 ? 2 : i === 2 ? null : G.next; };
-  // 声音的字幕：从哪边来，跟着你转头变（现在没有声音素材，只有字）
-  const side = ([x, z]) => { const a = yawTo(x, z) - rig.totalYaw, w = Math.atan2(Math.sin(a), Math.cos(a)); return Math.abs(w) > 2.2 ? 'behind' : w > 0.2 ? 'left' : w < -0.2 ? 'right' : 'ahead'; };
-  const caption = { on: true, tip: null, last: '' };
-  (async () => {
-    await clock.wait(entered ? 3.0 : 0.8);                                     // 刚出甘蔗地时田边很静；过一会儿声音才回来
-    while (caption.on) {
-      const a = side([BAY.x, BAY.z]), key = a + G.mode;
-      if (key !== caption.last && G.mode !== 'cut') {
-        caption.last = key; if (caption.tip) tips.clear(caption.tip);
-        const y = G.mode === 'cam' ? cam.rect.y + 26 : ctx.vp.H * 0.2;
-        caption.tip = tips.show(`（${SOUNDS.beat}，${SOUNDS.from[a]}）`, ctx.vp.ui.cx, y, 900, G.mode === 'cam' ? { size: 13, spacing: 3 } : onSky());
-      }
-      await clock.wait(0.3);
-    }
-    if (caption.tip) tips.clear(caption.tip);
-  })();
   clock.wait(7).then(() => { if (!G.shotEave && G.mode === 'walk' && G.station === 0 && !G.moving) tip(HINTS.closer); });
   clock.wait(16).then(() => { if (!G.shotEave && G.mode === 'walk') tip(HINTS.listen, 5); });
 
@@ -209,7 +192,7 @@ export async function runChapter2(ctx, S, { entered = false } = {}) {
   await clock.until(() => G.shotEave);
 
   // ---------- 3 褪色：四周褪成灰，棚下的阿婆和地里的她是彩色的。【过场】----------
-  caption.on = false; tips.clearAll(); S.focusTargets = null; onShutter(); G.next = null;
+  tips.clearAll(); S.focusTargets = null; onShutter(); G.next = null;
   await clock.until(() => !G.shooting);                                        // 等拍下的那张飞进缩略图
   G.cut = true; G.canCamera = false;
   await clock.until(() => !G.moving);
@@ -279,9 +262,14 @@ export async function runChapter2(ctx, S, { entered = false } = {}) {
   const dlg = hud.dialogue, headOf = ([x, y]) => new THREE.Vector3(x, y, BAY.z);
   if (cfg.talk && !fast) {
     dlg.skipping = false; dlg.skipOk = true;
-    act.hold = [1, 2]; dlg.open(headOf(M.sit.head));                           // 她探身问，阿婆抬头
-    await dlg.say(DAY_LINES[0].text);
-    if (!dlg.skipping) { act.hold = [2, 3]; dlg.open(headOf(M.granny.head)); await dlg.say(DAY_LINES[1].text); }      // 阿婆拿草茎比划，她照着比划
+    const dayHeads = { hong: headOf(M.sit.head), granny: headOf(M.granny.head) };
+    act.hold = [1, 2];                                                       // 红姐探身问，阿婆抬头
+    for (const { who, text } of DAY_LINES) {
+      if (dlg.skipping) break;
+      if (who === 'granny') act.hold = [2, 3];                                // 阿婆拿草茎比划，红姐跟着做
+      dlg.open(dayHeads[who]);
+      await dlg.say(text);
+    }
     dlg.close(); dlg.skipping = false;
   }
   act.hold = [2, 3];
