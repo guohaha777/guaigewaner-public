@@ -110,10 +110,11 @@ export class Loading {
     this.backdrop = L.solid(BG, 80, 1);
     this.warp = L.sprite(blank(), 10, 10, 81, { a: 1 });                // 还没织到的地方：经线，细细的几道
     this.marker = L.sprite(art.shuttleCanvas(L.dpr), 10, 10, 84, { a: 0 });   // 织到哪了：一枚很小的小梭子
-    // 织完之后浮出来的：白色牌子，上面是竖排的字；牌子下沿一枚小菱形，提示"轻点"（页面上不写字）
+    // 织完之后浮出来的白色牌子、竖排章名和小菱形
     this.plate = L.sprite(solidCanvas('#ffffff'), 10, 10, 86, { a: 0 });
     this.title = L.sprite(blank(), 10, 10, 87, { a: 0 });
     this.cue = L.sprite(blank(), 10, 10, 87, { a: 0 });
+    this.enterHint = L.sprite(blank(), 10, 10, 87, { a: 0 });
 
     // 色块图：内嵌的 PNG，解码好之前不开始织
     const tex = new THREE.Texture();
@@ -183,6 +184,12 @@ export class Loading {
     this.title.setCanvas(t.canvas, pw, ph); this.title.x = ui.cx; this.title.y = H * 0.5;
     const ds = Math.max(5, Math.round(pw * 0.05));
     this.cue.setCanvas(art.diamondCanvas(ds, ACCENT, d), ds, ds); this.cue.x = ui.cx; this.cue.y = H * 0.5 + ph / 2 - ph * 0.085;    // 牌子下沿里一枚小菱形
+
+    if (this.plateText.chapter === DEFAULT_PLATE.chapter) {
+      const hint = art.textCanvas('点击进入村庄', { size: 11, spacing: 2, color: INK, s: d });
+      this.enterHint.setCanvas(hint.canvas, hint.w, hint.h);
+      this.enterHint.x = ui.cx; this.enterHint.y = H - ui.bottom - 26;
+    }
   }
 
   // 开屏是哪一章，牌子上就写哪一章（直接从某一章开始玩时）
@@ -242,10 +249,11 @@ export class Loading {
     this.plate.a = 0.93 * pa * breathe * out; this.plate.s = 0.94 + 0.06 * pa;
     this.title.a = clamp((pa - 0.35) / 0.65, 0, 1) * out; this.title.s = this.plate.s;
     this.cue.a = (pa >= 1 ? 0.45 + 0.55 * Math.sin(t * 3.2) ** 2 : 0) * out;
+    this.enterHint.a = this.plateText.chapter === DEFAULT_PLATE.chapter && this.woven ? 0.62 * out : 0;
   }
 
   hide() {
     this.hidden = true; this.tiles.visible = false;
-    for (const sp of [this.backdrop, this.warp, this.marker, this.plate, this.title, this.cue]) sp.a = 0;
+    for (const sp of [this.backdrop, this.warp, this.marker, this.plate, this.title, this.cue, this.enterHint]) sp.a = 0;
   }
 }

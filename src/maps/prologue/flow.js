@@ -10,7 +10,8 @@ import { THREE } from '../../render/gl.js';
 import { lerp, clamp, ease } from '../../core/math.js';
 import { lower } from '../../features/photo.js';
 import { pawTrail } from '../../world/pawtrail.js';
-import { SPOTS, PATHS, SISTERS } from './layout.js';
+// 绕岸流程和路线表要一起更新，避免浏览器继续用缺少岸边坐标的旧缓存。
+import { SPOTS, PATHS, SISTERS } from './layout.js?dogRoute=2';
 import { PAL } from '../../core/palette.js';
 import { createTalk } from './talk.js';
 
@@ -59,7 +60,14 @@ export async function runPrologue(ctx, S) {
   // 红姐、乙、丙头顶的点：字条和小字幕挂在这里（红姐蹲着和站着，头的位置不一样）
   const headOf = { a: () => (A.cur === 'crouch' ? A.pointAt(300, 60) : A.pointAt(128, 20)), b: () => B.pointAt(128, 20), c: () => C.pointAt(128, 20) };
   const reply = (x) => x.playOnce('stand', { clip: 'reaction', flip: x.flip }).then(() => { if (!x.busy) x.play('stand', { clip: 'idle', loop: true, flip: x.flip }); });
-  const talkTo = createTalk(ctx, S, { enabled: chat, headOf, cues: { c_laugh: () => reply(C), b_smile: () => reply(B) } });
+  const talkTo = createTalk(ctx, S, {
+    enabled: chat, headOf,
+    cues: {
+      c_laugh: () => reply(C),
+      a_c_laugh: () => { A.play('crouch', { clip: 'noticed', flip: A.flip }); reply(C); },
+      b_smile: () => reply(B),
+    },
+  });
 
   // ---------- 对位模式：机位和视野与场景原图一致，方便叠图比较 ----------
   if (cfg.ref) {
@@ -213,13 +221,13 @@ export async function runPrologue(ctx, S) {
 
   // ---------- 第二张：怪事。一只小狗跑到泉边喝水 ----------
   G.dogBusy = true;
-  const drink = S.spots.drink, dogIn = PATHS.dogIn.map((p) => P(p));
+  const drink = P(SPOTS.drink), dogIn = PATHS.dogIn.map((p) => P(p));
   dog.at(dogIn[0]);
   lookToward(dogIn[2], 1.6);                                  // 镜头先转向名石后面的路，狗从那边跑来
   await dog.run([...dogIn, drink], { speed: skip > 1 ? 40 : 6.5 }, { clock, onStep: step });
   const trail = pawTrail(world, PATHS.paws1.map((p) => P(p)));
   dog.setShadow(true);
-  dog.play('drink', { flip: 1, loop: true }); dog.placeReflection(0.14);
+  dog.play('drink', { flip: 1, loop: true }); dog.placeReflection(0.36);   // 脚退到石阶上，倒影仍落在原来的水面
   clock.tween(0.8, (k) => { dog.reflAmt = k; rip(SPOTS.sip, k); });
   G.dogDrinking = true; G.dogBusy = false; G.next = 1;
   // 镜头自己转回来、微微朝小狗低下去一点，水里的倒影才进得了取景（玩家自己拖过就不再动）
@@ -242,8 +250,14 @@ export async function runPrologue(ctx, S) {
   if (G.mode === 'cam') await lower(ctx);
   G.mode = 'cut';
   await clock.until(() => !G.moving);
+  const door = S.spots.door;
+  const [leftBank, rightBank] = PATHS.frontBank.map((p) => P(p));
   const yaw = rig.totalYaw, near = v3(rig.pos.x - Math.sin(yaw) * 2.15 + Math.cos(yaw) * 0.5, 0, rig.pos.z - Math.cos(yaw) * 2.15 - Math.sin(yaw) * 0.5);
-  await dog.run([drink, ...PATHS.around.map((p) => P(p)), near], { speed: 5.2 }, { clock, onStep: step });
+  // 镜头前的落点可能在池里。池前停在岸上，两侧则从池前转入岸边。
+  const onSide = near.x <= leftBank.x || near.x >= rightBank.x;
+  near.z = Math.max(near.z, onSide ? door.z : leftBank.z);
+  const bankTurn = near.z < leftBank.z ? [v3(near.x, 0, leftBank.z)] : [];
+  await dog.run([drink, ...PATHS.around.map((p) => P(p)), ...bankTurn, near], { speed: 5.2 }, { clock, onStep: step });
   const nuzzle = dog.playOnce('nuzzle', { flip: -1, fps: 9 });   // 眯眼，用脸颊蹭一下你的手
   clock.wait(0.4).then(() => { cam.nudge.v -= 14; cam.nudgeY.v -= 6; });
   clock.wait(0.75).then(() => { cam.nudge.v += 10; });
@@ -252,12 +266,13 @@ export async function runPrologue(ctx, S) {
   await clock.wait(0.35);
 
   // ---------- 它跑向第一户人家，在门口回头等你。留下一串湿脚印，往左拐 ----------
-  const door = S.spots.door;
-  const wet = pawTrail(world, [near.clone(), P(PATHS.toDoor[1]), door.clone().add(v3(0.8, 0, 0.9))], true);
+  const doorApproach = P(PATHS.doorApproach);
+  const toDoor = near.x <= leftBank.x ? [near, doorApproach] : [near, ...bankTurn, leftBank, doorApproach];
+  const wet = pawTrail(world, [...toDoor, door], true);
   showPaws(wet, 0.12);
   clock.tween(1.4, (k) => { rig.lookYaw = lerp(rig.lookYaw, 0.2, k); rig.lookPitch = lerp(rig.lookPitch, -0.04, k); });
-  await dog.run([near, P(PATHS.toDoor[1])], { speed: 5.6 }, { clock, onStep: step });
-  await dog.run([P(PATHS.toDoor[1]), door], { speed: 2.1, anim: 'walk' }, { clock, onStep: step });   // 最后几步放慢成走
+  await dog.run(toDoor, { speed: 5.6 }, { clock, onStep: step });
+  await dog.run([doorApproach, door], { speed: 2.1, anim: 'walk' }, { clock, onStep: step });   // 最后几步放慢成走
   dog.setShadow(false);
   dog.playOnce('lookback', { flip: -1, clip: 'lookback' }).then(() => dog.play('wag', { flip: -1, loop: true }));   // 停步回头看你有没有跟上，然后原地摇尾巴等
   G.cut = false; G.mode = 'walk'; G.canCamera = true; G.next = 2; G.dogBusy = false;
