@@ -24,6 +24,7 @@ export function applyAtmosphere(A) {
   const [near, far, max] = A.air || [16, 150, 0.7];               // 没写就是序章的空气
   SHARED.fogNear.value = near; SHARED.fogFar.value = far; SHARED.fogMax.value = max;
   SHARED.grey.value = 0; SHARED.greyZone.value.set(0, 0, 0, 1);    // 每到一张新地图都从原色开始（上一章的回忆褪色不带过来）
+  SHARED.tod.value.set(0, 0, 0, 3); SHARED.lampPos.value.set(0, -99, 0);      // 时辰也回到白天
 }
 
 export function buildAtmosphere(scene, A) {

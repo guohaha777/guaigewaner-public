@@ -9,6 +9,7 @@ import { World } from '../world/world.js';
 import { Painting } from '../world/painting.js';
 import { SHARED } from '../render/gl.js';
 import { applyAtmosphere } from '../render/atmosphere.js';
+import { chapterEntries } from '../maps/index.js';
 
 // 界面一直在用的贴图：换章时不放（手和相机）
 const UI_TEXTURES = ['hands'];
@@ -32,10 +33,14 @@ export async function prewarm(ctx, ch, perFrame = 2) {
   renderer.compile(ch.world.scene, ch.world.camera);
 }
 
+export function refreshChapterMenu(ctx) {
+  ctx.hud.chapterMenu.setChapters(chapterEntries(ctx.progress), ctx.map.id, (id) => ctx.platform.goto({ map: id, skip: null }));
+}
+
 export function mountChapter(ctx, ch) {
   const { hud, state: G, renderer, gallery } = ctx, old = ctx.chapter;
-  hud.chapterMenu.setCurrent(ch.map.id);
   ctx.chapter = ch; ctx.map = ch.map; ctx.world = ch.world; ctx.scene = ch.scene;
+  refreshChapterMenu(ctx);
   if (ctx.vp) ch.world.setViewport(ctx.vp);
   applyAtmosphere(ch.map.atmos || {});
   renderer.setClearColor(SHARED.fogCol.value, 1);              // 任何没画到的地方都是雾的颜色，绝不露黑底

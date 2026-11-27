@@ -25,11 +25,16 @@ export class Dialogue {
   }
 
   get active() { return this.th.has; }
+  get blocking() { return this.active && !this.passive; }
   tap() { this.th.tapped = true; }
   skip() { this.skipping = true; this.th.tapped = true; this.sfx.paper(0.05); }
   skipHit(x, y) { return this.skipBtn.a > 0.3 && this.skipBtn.hit(x, y, 10); }
   open(anchor, topY = null) { this.anchor = anchor; this.topY = topY; }
   close() { this.anchor = null; this.topY = null; }
+  dismiss() {
+    this.th.has = false;
+    this.bubble.a = this.tail.a = this.skipBtn.a = 0;
+  }
 
   raster(shown, done) {
     const b = this.cur;
@@ -37,29 +42,34 @@ export class Dialogue {
     this.bubble.setCanvas(c.canvas, c.w, c.h); this.m = c.m;
   }
 
-  // 一句话：气泡弹出来，字一个个显出来；轻点继续
-  async say(text, { auto = 0 } = {}) {
+  // 一句话：字一个个显出来；路过听见的对话用 passive，保留走动和点击。
+  async say(text, { auto = 0, silent = false, passive = false } = {}) {
     if (this.skipping) return;
     const th = this.th, maxW = Math.min(this.layer.vp.ui.w - 110, 300);
     const wr = art.wrapText(text, maxW);
     const n = [...text].length;
     this.cur = { lines: wr.lines, w: Math.max(96, wr.width + art.BUBBLE.pad * 2), seed: n + text.charCodeAt(0) };
     this.raster(0, false);
+    this.passive = passive;
     th.has = true; th.pop = 0; th.exit = 0; th.tapped = false;
-    this.sfx.paper(0.06, 0.3);
+    if (!silent) this.sfx.paper(0.06, 0.3);
     await this.clock.tween(0.3, (k) => { th.pop = k; }, ease.back);
+    if (!th.has) return;
     let shown = 0; th.typing = true;
     await this.clock.tween(n / 20, (k) => {
+      if (!th.has) return;
       const want = th.tapped || this.skipping ? n : Math.floor(k * n + 0.001);
-      if (want !== shown) { shown = want; this.raster(shown, false); if (shown % 2 === 1) this.sfx.pluck(); }
+      if (want !== shown) { shown = want; this.raster(shown, false); if (!silent && shown % 2 === 1) this.sfx.pluck(); }
     }, ease.lin);
-    if (shown !== n) this.raster(n, false);
     th.typing = false; th.tapped = false;
+    if (!th.has) return;
+    if (shown !== n) this.raster(n, false);
     this.raster(n, true);
-    await this.clock.untilOr(() => th.tapped || this.skipping, auto || 2.4 + n * 0.16);
+    await this.clock.untilOr(() => !th.has || th.tapped || this.skipping, auto || 2.4 + n * 0.16);
     th.tapped = false;
+    if (!th.has) return;
     await this.clock.tween(this.skipping ? 0.1 : 0.2, (k) => { th.exit = k; }, ease.in);
-    th.has = false; this.bubble.a = 0; this.tail.a = 0;
+    this.dismiss();
   }
 
   // 每帧：气泡浮在最高那颗头的上方（贴着屏幕边缘时往里收），小尖角指向说话人

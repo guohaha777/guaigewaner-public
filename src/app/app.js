@@ -7,7 +7,7 @@ import { Sfx } from '../audio/sfx.js';
 import { Clock } from '../core/clock.js';
 import { config } from './config.js';
 import { AssetStore } from './assets.js';
-import { loadChapter, mountChapter } from './chapters.js';
+import { loadChapter, mountChapter, refreshChapterMenu } from './chapters.js';
 import { computeViewport } from './viewport.js';
 import { createState } from './state.js';
 import { Input } from './input.js';
@@ -35,7 +35,6 @@ export async function boot(wantMap = null) {
 
   await platform.loadFont('Noto Serif SC Embedded', './assets/fonts/NotoSerifSC-subset.woff2');      // 内嵌宋体，要在任何文字画出来之前加载好
   const hud = new Hud({ clock, sfx });
-  hud.chapterMenu.setChapters(SEQUENCE.map((id) => ({ id, title: getMap(id).title })), mapId, (id) => platform.goto({ map: id, skip: null }));      // 左上角"章节"：点哪章就从哪章重新开始
   hud.loading.setLoadMin(config.loadMin);
   hud.loading.setPlate(map.plate || {});                                  // 开屏的章名牌：从哪一章开始，就写哪一章
   const gallery = new Gallery([], new MemoryStorage());                  // 相册夹：留念 + 剧情照片（剧情的位置每进一章接上那一章的，见 chapters.js）
@@ -107,6 +106,7 @@ export async function boot(wantMap = null) {
     await cur.run(ctx, ctx.scene, { entered });
     progress.markDone(id);                                      // 这一章玩完了：下次打开直接去下一章
     if (!next) break;
+    refreshChapterMenu(ctx);
     await turnCorner(ctx, next);
     id = nextId; entered = true;
   }

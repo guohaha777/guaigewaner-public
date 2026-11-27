@@ -170,9 +170,10 @@ export class World {
     // 云：自己慢慢飘
     const cl = [[-90, 62, -330, 150, 0.0], [50, 95, -340, 190, 0.1], [210, 70, -320, 130, 0.07], [-230, 100, -345, 170, 0.12], [20, 48, -300, 110, 0.05],
       [420, 84, -335, 160, 0.09], [-480, 72, -330, 140, 0.04], [640, 110, -345, 180, 0.11], [-700, 96, -340, 160, 0.06], [880, 66, -325, 130, 0.08], [-920, 104, -345, 170, 0.1]];
+    const cloud = this.skySpec.clouds || 'clouds';         // 飘着的云用哪张图（不写就是序章包里那张）
     for (const [x, y, z, w, speed] of cl) {
-      const m = new THREE.Mesh(UNIT, cardMaterial(this.tex.clouds, { fogMax: 0, mistK: 0, opacity: 0.96, ao: 1 }));
-      const h = (w * this.manifest.clouds.h) / this.manifest.clouds.w;
+      const m = new THREE.Mesh(UNIT, cardMaterial(this.tex[cloud], { fogMax: 0, mistK: 0, opacity: 0.96, ao: 1 }));
+      const h = (w * this.manifest[cloud].h) / this.manifest[cloud].w;
       m.scale.set(w, h, 1); m.position.set(x, y, z); m.renderOrder = ORDER.cloud; m.frustumCulled = false; S.add(m);
       this.clouds.push({ m, x, speed: 0.5 + speed * 5 });
     }

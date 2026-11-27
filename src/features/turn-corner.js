@@ -6,6 +6,7 @@
 // 最后浮出新一章的章名牌。没有黑屏，也没有"下一章"按钮。
 //
 // 上一章要给一个出口：map.exit(ctx, scene) —— 小狗怎么带路、玩家跟上以后镜头往哪走；返回 { to: 走到哪（世界坐标）, turn: 走到时再往左转多少（弧度） }。
+// 出口也可以返回 { via: async (ctx, 下一章) => … }：这一次不穿布，整段过场由它自己演（每次换章扫过镜头的东西可以不一样）。
 // 下一章要给一个入口：map.entry —— 到了以后站在哪、朝哪（{ pos, yaw, pitch }），通常就是它场景原图的机位。
 import { THREE } from '../render/gl.js';
 import { lerp, ease } from '../core/math.js';
@@ -36,6 +37,8 @@ export async function turnCorner(ctx, nextChapter) {
   const ready = Promise.resolve(nextChapter).then(async (ch) => { await prewarm(ctx, ch); return ch; });
   const pass = await from.map.exit(ctx, ctx.scene);
   const ch = await ready;
+  // 上一章自己定了怎么过去（比如第一章 → 第二章：穿过甘蔗地，见 maps/chapter1/exit.js）：整段交给它，它负责把世界换成 ch
+  if (pass.via) { await pass.via(ctx, ch); G.cut = false; return ch; }
 
   // 2. 镜头走向布、往左转；快碰到布时，布从左边扫进来盖满
   G.mode = 'cut'; G.cut = true; G.canCamera = false;

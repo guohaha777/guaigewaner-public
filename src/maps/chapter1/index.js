@@ -13,6 +13,7 @@ import { loopFrames } from '../../features/loop-frames.js';
 import { PAINTING, SKY, HOUSE, DOOR, STANDING, GOSSIP, PATCHES, HILLS, ATMOS, ROOM_LIGHT, ROOM_DUST, STATIONS, ENTRY, LOOK, WALK, DOG, MEMORY, ROOM } from './layout.js';
 import { STORY_SLOTS } from './story.js';
 import { runChapter1 } from './flow.js';
+import { runExit } from './exit.js';
 
 // 素材：第一章自己的包，加上从序章包里借的（小狗、手、云、几样草木）
 const ASSETS = [
@@ -180,4 +181,5 @@ export const map = {
   story: STORY_SLOTS,
   build,
   run: runChapter1,
+  exit: runExit,
 };

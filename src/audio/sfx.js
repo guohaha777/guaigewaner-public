@@ -87,6 +87,15 @@ export class Sfx {
   }
   setWater(v) { if (this.waterGain) this.waterGain.gain.setTargetAtTime(v, this.ctx.currentTime, 0.4); }
 
+  // 咔哒：织机打一下纬（过渡时每穿过一排甘蔗一声；夜里快放时每织一行一声）
+  clack(vol = 0.5, pan = 0) {
+    this._burst({ dur: 0.045, vol: 0.09 * vol, f0: 1700, f1: 800, q: 2.2, pan });
+    this._tone({ f: 118, f1: 74, dur: 0.14, vol: 0.11 * vol, pan, delay: 0.05 });
+  }
+  // 鸡叫：三声往上挑的短音
+  crow(pan = 0.2) { [[620, 880, 0.14, 0], [760, 1040, 0.16, 0.16], [900, 620, 0.42, 0.34]].forEach(([f, f1, dur, delay]) => this._tone({ f, f1, dur, vol: 0.05, type: 'sawtooth', pan, delay })); }
+  loomStop() { if (this._loom) { clearTimeout(this._loom); this._loom = null; } }
+
   // 远处的织机：她回去织布了。声音从她那户人家的方向来
   loom(pan = 0.5) {
     if (!this.on || this._loom) return;

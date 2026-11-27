@@ -94,7 +94,8 @@ export class Input {
       return;
     }
     if (hud.album.blocking) return hud.album.tap(x, y);
-    if (hud.dialogue.active) return hud.dialogue.skipHit(x, y) ? hud.dialogue.skip() : hud.dialogue.tap();
+    if (ctx.onTap && ctx.onTap(x, y)) return;                            // 过场的"跳过 ›"（features/cutscene.js）
+    if (hud.dialogue.blocking) return hud.dialogue.skipHit(x, y) ? hud.dialogue.skip() : hud.dialogue.tap();
     if (G.again && G.again.sp.hit(x, y, 16)) return platform.restart();
     if (G.mode === 'cam') {
       if (cam.shutterSp.hit(x, y, 12)) return shoot(ctx);
@@ -123,7 +124,8 @@ export class Input {
     if (G.mode === 'title' && (e.code === 'Space' || e.code === 'Enter')) return this.tap(0, 0);
     if (!cam) return;
     if (hud.album.blocking) return hud.album.key(e.code);                // 相册夹打开着：Esc 关、左右键翻页
-    if (e.code === 'Escape' && hud.dialogue && hud.dialogue.active) return hud.dialogue.skip();      // Esc：跳过这一段对话
+    if (e.code === 'Escape' && hud.dialogue?.blocking) return hud.dialogue.skip();                    // Esc：跳过这一段对话
+    if (e.code === 'Escape' && ctx.onEsc && ctx.onEsc()) return;                                     // Esc：跳过这一段过场
     if (e.code === 'KeyP' && G.canCamera && (G.mode === 'walk' || G.mode === 'cam')) return hud.album.show();    // P：相册夹
     if (e.code === 'KeyC') return G.mode === 'cam' ? lower(ctx) : (G.canCamera ? raise(ctx) : undefined);
     if (G.mode !== 'cam') return;
@@ -146,8 +148,8 @@ export class Input {
     const { state: G, hud, world } = this.ctx;
     const albumOpen = !!(hud.album && hud.album.blocking);
     hud.showStick = platform.hasTouch && G.mode === 'walk' && !albumOpen;
-    hud.showChapterBtn = G.mode === 'walk' && !albumOpen && !(hud.dialogue && hud.dialogue.active);     // 左上角的章节菜单
-    hud.showAlbumBtn = G.canCamera && G.mode === 'walk' && !(hud.dialogue && hud.dialogue.active);   // 屏幕角上的相册夹入口
+    hud.showChapterBtn = G.mode === 'walk' && !albumOpen && !hud.dialogue?.blocking;     // 左上角的章节菜单
+    hud.showAlbumBtn = G.canCamera && G.mode === 'walk' && !hud.dialogue?.blocking;      // 屏幕角上的相册夹入口
     if (!world || !this.canLook()) return;
     const a = keyAxis(this.keys), r = world.rig;
     if (a.turn) r.look(a.turn * 1.4 * dt, 0);

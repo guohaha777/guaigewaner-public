@@ -27,12 +27,22 @@ export const SHARED = {
   // 写了 keep 的材质（小狗、有故事的东西、光）不褪
   grey: { value: 0 },
   greyZone: { value: new THREE.Vector4(0, 0, 0, 1) },
+  // 褪成什么颜色：greyTone 是那张"旧纸"的颜色（默认带一点暖的灰；第二章是做旧的土黄）；greyHue 褪了以后还留几成原来的颜色（0 全褪）
+  greyTone: { value: new THREE.Vector3(1.0, 0.975, 0.95) }, greyHue: { value: 0 },
+  // 褪色时一直留着颜色的两块地方（方的，边是软的）：(中心 x, 中心 z, 半宽, 半深)，米；greyEdge 软边多宽。半宽是负的 = 没有这块
+  greyBoxA: { value: new THREE.Vector4(0, 0, -1e4, -1e4) }, greyBoxB: { value: new THREE.Vector4(0, 0, -1e4, -1e4) }, greyEdge: { value: 1.2 },
+  // 时辰（第二章：天翻面）：x 傍晚了多少 · y 夜深了多少 · z 那盏灯亮了多少 · w 灯照多远（米）。都是 0 就是白天，什么都不改。
+  // 夜里整个场景沉进带梅紫的靛黑、几乎没有颜色；灯照到的地方颜色回来（features/daynight.js）。写了 keep 的材质不受影响
+  tod: { value: new THREE.Vector4(0, 0, 0, 3) },
+  lampPos: { value: new THREE.Vector3(0, -99, 0) },
 };
 // 要用雾的材质把这个摊进 uniforms。fogMax：这张卡最多被远处的空气盖掉多少；mistK：受不受"画外的雾"影响（远山填 0）；keep：褪色时它不褪
 export const fogUniforms = ({ fogMax, mistK = 1, keep = 0 } = {}) => ({
   fogCol: SHARED.fogCol, fogNear: SHARED.fogNear, fogFar: SHARED.fogFar, mist: SHARED.mist, focus: SHARED.focus, lowFog: SHARED.lowFog,
   fogMax: fogMax != null ? { value: fogMax } : SHARED.fogMax, mistK: { value: mistK },
   grey: SHARED.grey, greyZone: SHARED.greyZone, keep: { value: keep ? 1 : 0 },
+  greyTone: SHARED.greyTone, greyHue: SHARED.greyHue, greyBoxA: SHARED.greyBoxA, greyBoxB: SHARED.greyBoxB, greyEdge: SHARED.greyEdge,
+  tod: SHARED.tod, lampPos: SHARED.lampPos,
 });
 
 export function makeTexture(src, mip = true) {

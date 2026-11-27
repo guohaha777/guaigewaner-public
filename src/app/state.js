@@ -14,5 +14,9 @@ export function createState() {
     // 第一章用到的
     shotChest: false,    // 放到最大、拍下了门里的木箱
     shotMemory: false,   // 拍下了回忆里她举着布的那一下
+    // 第二章用到的
+    shotEave: false,     // 拍下了屋檐下那块空地（拍开回忆）
+    shotAsk: false,      // 拍下了棚下请教的她们
+    shotNight: false,    // 拍下了灯下数线的她
   };
 }

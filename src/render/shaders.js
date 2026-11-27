@@ -18,13 +18,37 @@ float lightPool(vec2 xz){ return 1.0 - smoothstep(0.0, 1.0, length((xz - vec2(1.
 export const FOG = `
 uniform vec3 fogCol; uniform float fogNear; uniform float fogFar; uniform float fogMax; uniform vec4 mist; uniform float mistK; uniform vec2 focus; uniform vec3 lowFog;
 uniform float grey; uniform vec4 greyZone; uniform float keep;
-// 褪色（回忆）：褪成带一点暖的灰，亮部略压、暗部略提（像旧纸）；greyZone 圆里的颜色先回来；keep 的东西不褪
+uniform vec3 greyTone; uniform float greyHue; uniform vec4 greyBoxA; uniform vec4 greyBoxB; uniform float greyEdge;
+uniform vec4 tod; uniform vec3 lampPos;
+// 时辰（第二章的褪色不是变灰，是天黑了）：傍晚压暗一点、带一点旧玫瑰色；夜里沉进带梅紫的靛黑，几乎没有颜色；
+// 那盏灯照到的地方，原来的颜色带着暖意回来。keep 的东西不受影响
+vec3 timeOfDay(vec3 c, vec3 w){
+  float on = (tod.x + tod.y) * (1.0 - keep);
+  if (on <= 0.0) return c;
+  float l = dot(c, vec3(0.299, 0.587, 0.114));
+  vec3 dusk = mix(vec3(l), c, 0.72) * vec3(0.96, 0.76, 0.78) + vec3(0.035, 0.0, 0.02);
+  // 夜（蓝夜橘灯，2026-11-21 试的一版；原来是 mix(vec3(l), c, 0.22) * vec3(0.25, 0.21, 0.35) + vec3(0.035, 0.024, 0.055) 的梅紫黑）：
+  // 明暗照一条蓝色的阶梯走——暗处是带紫的群青，中间是钴蓝，亮处是泛白的长春花蓝；原来的颜色留三成，绿的偏青、红的偏紫
+  vec3 ramp = l < 0.5 ? mix(vec3(0.07, 0.055, 0.24), vec3(0.13, 0.19, 0.56), l * 2.0) : mix(vec3(0.13, 0.19, 0.56), vec3(0.4, 0.47, 0.86), l * 2.0 - 1.0);
+  vec3 night = mix(ramp, c * vec3(0.42, 0.5, 0.98), 0.3);
+  vec3 n = mix(mix(c, dusk, tod.x), night, tod.y);
+  vec3 dl = w - lampPos; dl.y *= dl.y > 0.0 ? 1.9 : 0.7;                     // 灯吊在檐下：往上照得少，往下铺开
+  float d2 = dot(dl, dl), lit = tod.z * exp(-d2 / (tod.w * tod.w));
+  n = mix(n, c * vec3(1.14, 0.88, 0.54) + vec3(0.05, 0.02, 0.0), clamp(lit, 0.0, 1.0));
+  n += vec3(0.36, 0.14, 0.02) * tod.z * tod.y * exp(-d2 / (tod.w * tod.w * 3.0)) * (1.0 - clamp(lit, 0.0, 1.0)) * (0.35 + l);   // 灯光往外泛开的一圈橘色：蓝里透出一点暖，离得越远越淡
+  return mix(c, n, 1.0 - keep);
+}
+// 褪色（回忆）：褪成旧纸的颜色（greyTone：默认带一点暖的灰），亮部略压、暗部略提；greyZone 圆里的颜色先回来；
+// greyBoxA / greyBoxB 两块方地里一直留着颜色（地和立在上面的东西）；keep 的东西不褪
+float outBox(vec2 p, vec4 b){ return smoothstep(0.0, greyEdge, length(max(abs(p - b.xy) - b.zw, 0.0))); }
 vec3 greyOut(vec3 c, vec3 w){
+  c = timeOfDay(c, w);
   float g = grey * (1.0 - keep);
   if (g <= 0.0) return c;
   g *= smoothstep(greyZone.z - greyZone.w, greyZone.z, distance(w.xz, greyZone.xy));
+  g *= outBox(w.xz, greyBoxA) * outBox(w.xz, greyBoxB);
   float l = dot(c, vec3(0.299, 0.587, 0.114));
-  vec3 paper = vec3(l) * vec3(1.0, 0.975, 0.95) * 0.86 + 0.06;
+  vec3 paper = mix(vec3(l) * greyTone * 0.86 + 0.06, c, greyHue);
   return mix(c, paper, g);
 }
 // 景深：离对焦的距离差得越多（按倍数算），贴图取越糊的一层。
@@ -87,6 +111,7 @@ void main(){
   float a = texture2D(map, q).a * 2.0 + texture2D(map, q + vec2(e.x, 0.)).a + texture2D(map, q - vec2(e.x, 0.)).a
           + texture2D(map, q + vec2(0., e.y)).a + texture2D(map, q - vec2(0., e.y)).a;
   a = a / 6.0 * opacity * mix(0.55, 0.16, vUv.y) * (1.0 - fogAmount(vW));   // 雾里的影子跟着淡
+  a *= 1.0 - 0.45 * tod.x - 0.45 * tod.y;                                    // 傍晚影子淡一半，夜里没有太阳的影子
   gl_FragColor = vec4(vec3(0.16, 0.08, 0.2) * a, a);
 }`;
 
@@ -283,10 +308,10 @@ void main(){
 
 // 回忆褪色时蒙在天上的一层：同一张天，褪成和别处一样的旧纸灰（features/greyout.js）。amount 0 = 看不见
 export const GREY_SKY_FS = `
-uniform sampler2D map; uniform float rep; uniform float amount; varying vec2 vUv;
+uniform sampler2D map; uniform float rep; uniform float amount; uniform vec3 greyTone; varying vec2 vUv;
 void main(){
   vec3 c = texture2D(map, vec2(vUv.x * rep, vUv.y)).rgb;
   float l = dot(c, vec3(0.299, 0.587, 0.114));
-  vec3 paper = vec3(l) * vec3(1.0, 0.975, 0.95) * 0.8 + 0.24;           // 天比地上的东西再提亮一点：像晒褪了色的纸，不是阴天
+  vec3 paper = vec3(l) * greyTone * 0.8 + 0.24;                         // 天比地上的东西再提亮一点：像晒褪了色的纸，不是阴天
   gl_FragColor = vec4(paper * amount, amount);
 }`;

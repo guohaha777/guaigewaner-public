@@ -217,11 +217,24 @@ export function beamCanvas(w, h, s = 2, color = '#8a4b33', { top = '#c48a5e', bo
 }
 
 // 取景工具条：一个圆角小牌，里面是字（比例、倍数）
-export function chipCanvas(text, { s = 2, size = 12, w = 54, h = 28 } = {}) {
+export function chipCanvas(text, { s = 2, size = 12, w = 54, h = 28, dot, dotRight = false, muted = false, selected = false } = {}) {
   const [c, g] = cv(w * s, h * s); g.scale(s, s);
-  g.fillStyle = 'rgba(42,26,46,0.45)'; g.beginPath(); g.roundRect ? g.roundRect(0.5, 0.5, w - 1, h - 1, h / 2) : g.rect(0.5, 0.5, w - 1, h - 1); g.fill();
-  g.strokeStyle = 'rgba(245,239,225,0.8)'; g.lineWidth = 1.2; g.stroke();
-  g.fillStyle = PAL.ivory; g.font = `600 ${size}px ${FONT}`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(text, w / 2, h / 2 + 1);
+  g.fillStyle = muted ? 'rgba(53,52,56,0.72)' : selected ? 'rgba(92,57,49,0.78)' : 'rgba(42,26,46,0.45)';
+  g.beginPath(); g.roundRect ? g.roundRect(0.5, 0.5, w - 1, h - 1, h / 2) : g.rect(0.5, 0.5, w - 1, h - 1); g.fill();
+  g.strokeStyle = muted ? 'rgba(226,221,220,0.45)' : 'rgba(245,239,225,0.8)'; g.lineWidth = 1.2; g.stroke();
+  g.font = `600 ${size}px ${FONT}`; g.textAlign = 'center'; g.textBaseline = 'middle';
+  const dotInset = 10, dotRadius = 3;
+  if (dot) {
+    const x = dotRight ? w - dotInset : (w - g.measureText(text).width - 12) / 2 + dotRadius;
+    g.fillStyle = dot; g.beginPath(); g.arc(x, h / 2, dotRadius, 0, Math.PI * 2); g.fill();
+  }
+  g.fillStyle = muted ? '#dedad7' : PAL.ivory;
+  if (dot && dotRight) {
+    const labelInset = dotInset + dotRadius + 6;
+    g.fillText(text, w / 2, h / 2 + 1, w - 2 * labelInset);
+  } else {
+    g.fillText(text, w / 2 + (dot ? 6 : 0), h / 2 + 1);
+  }
   return c;
 }
 

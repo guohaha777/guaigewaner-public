@@ -173,10 +173,9 @@ export const GOSSIP = {
     [0.45, [0, 1, 0]], [0.35, [0, 2, 2]], [0.45, [0, 1, 2]], [0.3, [3, 3, 3]],    // 阿婆接话，围腰阿姐笑
     [0.9, [0, 0, 0]],                                                              // 都停一下
   ],
-  // 她们什么时候显出来：出了回忆、小狗跑进雾里、镜头停在榕树上以后——榕树下的雾散开一些，人慢慢显出来。
-  // fade 人淡入多久 · clear 雾散多久（秒）· fog 散完以后，下面这些卡各自的雾剩下原来的几成 · band 榕树跟前那条贴地的雾带（ATMOS.bands 的第几条）和它剩几成
+  // 再次出屋时，榕树下的人已经在。fog 是这些卡剩余的雾量比例，band 是贴地雾带的编号和剩余比例。
   reveal: {
-    fade: 2.0, clear: 3.0, fog: 0.4, band: [0, 0.35],
+    fog: 0.4, band: [0, 0.35],
     cards: ['talk_plaid', 'talk_granny', 'talk_apron', 'banyan_table', 'banyan_umbrella', 'banyan_stool', 'banyan_rack', 'banyan_jar', 'banyan_basket', 'banyan_taro', 'banyan_fern', 'banyan'],
   },
 };
@@ -281,6 +280,19 @@ export const DOG = {
 // 尾声看小狗跑远时你站在哪：就是开场的那个位置（巷子边）。镜头先看着门口（yaw），等它跑到巷口时转到 yawLane（锄头和它都在画面里），
 // 再跟着它往右转，转到 yawEnd 停住——它自己跑进画面深处的雾里
 export const SENDOFF = { pos: STATIONS[0].pos, yaw: 0.27, pitch: -0.02, yawLane: 0.09, yawEnd: -0.6, pitchEnd: 0.0 };
+
+// 章末文字共用居中的位置。titleY 是屏高比例，其他距离用像素。
+export const END_TEXT = { titleY: 0.12, hintOffset: 26, lineGap: 23 };
+
+// 第一章结束后，跟着小狗经过石桌，往榕树右边的巷口走。
+export const EXIT = {
+  mouth: [BANYAN.x + 8.0, 0, BANYAN.z + 0.5],
+  into: [BANYAN.x + 10, 0, BANYAN.z - 6.2],
+  pass: [TABLE[0] - 3.4, 1.6, TABLE[1] + 5.0],
+  toward: [TABLE[0] + 2.8, 1.6, TABLE[1] + 1.2],
+  hush: [TABLE[0], 2.1, TABLE[1]],
+  banyanCue: [TABLE[0] - 1.8, 0, TABLE[1] + 1.2],
+};
 
 // ---- 回忆里的她（年轻红姐）在屋外的那一段：背影穿过院子上楼，旅行箱放在门槛边，迈进门。进门以后的在 ROOM ----
 export const MEMORY = {
