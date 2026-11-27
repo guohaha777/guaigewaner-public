@@ -129,9 +129,11 @@ export const STANDING = [
   // 离得远、罩着一层雾（每张卡的 fog），朦朦胧胧：树、树脚的陶坛和提篮、巨叶伞下的石桌石凳、晾着的靛蓝布（树杈上的木亭用户删掉了），
   // 后面一间带巷门的村屋。人走不过去（WALK），只能远远看；往右转头才看全
   { id: 'banyan_house', tex: 'village_gate', pos: [BANYAN.x + 9.5, BANYAN.z - 6], wm: 12, tint: '#efe8ea', fog: 0.46, shadowK: 0.3 },
-  { id: 'banyan', tex: 'banyan', pos: [BANYAN.x, BANYAN.z], wm: 16, sway: 0.002, fog: 0.3, mistK: 0.6, shadowK: 0.3 },
-  { id: 'banyan_jar', tex: 'clay_jar', pos: [BANYAN.x - 2.2, BANYAN.z + 1.2], wm: 0.6, fog: 0.26, shadowK: 0.5 },
-  { id: 'banyan_basket', tex: 'tree_basket', pos: [BANYAN.x - 1.5, BANYAN.z + 1.3], wm: 0.55, fog: 0.26, shadowK: 0.5 },
+  // 榕树和它脚下的几样东西往下放了一些（用户 2026-11-21 在布局编辑器里调的，原样照搬）：图的底边下面有一截透明，不往下放树根是浮着的。
+  // 树是扎在土里的：它脚下铺着一片土，不是地砖（SOIL 的 soil_banyan）
+  { id: 'banyan', tex: 'banyan', pos: [BANYAN.x, BANYAN.z], wm: 16, lift: -0.53, sway: 0.002, fog: 0.3, mistK: 0.6, shadowK: 0.3 },
+  { id: 'banyan_jar', tex: 'clay_jar', pos: [10.9, -17.62], wm: 0.6, lift: -0.14, fog: 0.26, shadowK: 0.5 },
+  { id: 'banyan_basket', tex: 'tree_basket', pos: [BANYAN.x - 1.5, BANYAN.z + 1.3], wm: 0.55, lift: -0.43, fog: 0.26, shadowK: 0.5 },
   { id: 'banyan_rack', tex: 'cloth_rack', pos: [20.03, -19.16], wm: 2.3, sway: 0.004, fog: 0.34, shadowK: 0.4 },
   { id: 'banyan_umbrella', tex: 'leaf_umbrella', pos: [18.44, -19], wm: 4.0, anchor: 0.72, sway: 0.003, fog: 0.24, shadowK: 0.4 },      // 位置是用户在布局编辑器里摆的（2026-11-20：伞杆挪到阿婆身后偏右）
   // 石桌边闲聊的三个人：尾声里"榕树那边，几个人在说闲话"的声音就是她们发出来的。先藏着，出了回忆、镜头跟着小狗转到榕树这边以后才显出来（GOSSIP.reveal）。
@@ -145,8 +147,11 @@ export const STANDING = [
   { id: 'talk_granny', tex: 'talk_granny', frames: true, pos: [TABLE[0] + 0.95, TABLE[1] + 0.15], wm: 0.82, fog: 0.22, shadowK: 0.4 },
   { id: 'talk_plaid', tex: 'talk_plaid', frames: true, pos: [TABLE[0] - 1.0, TABLE[1] + 0.12], wm: 1.12, fog: 0.22, shadowK: 0.4 },      // 格衫阿姐站在桌子左边，边说边比划
   // 用户在布局编辑器里添的（2026-11-20）：树脚的草叶、院落门前的提篮和草、空地上的草（原来屋前还有一条长凳，用户后来让删了）
-  { id: 'banyan_taro', tex: 'taro', pos: [14.82, -20.67], wm: 1.17, sway: 0.012, fog: 0.26, shadow: false },
-  { id: 'banyan_fern', tex: 'fern', pos: [16.06, -20.33], wm: 1.5, sway: 0.014, fog: 0.26, shadow: false },
+  // 树脚的草叶用户 2026-11-21 又调了一次：两丛缩小、挪到树根边上，树的左边再添两丛（原样照搬）
+  { id: 'banyan_taro', tex: 'taro', pos: [14.84, -20.76], wm: 0.46, lift: -0.42, sway: 0.012, fog: 0.26, shadow: false },
+  { id: 'banyan_fern', tex: 'fern', pos: [15.97, -20.21], wm: 0.76, lift: -0.15, sway: 0.014, fog: 0.26, shadow: false },
+  { id: 'banyan_fern_l', tex: 'fern', pos: [10.1, -20.59], wm: 0.76, lift: -0.15, sway: 0.014, fog: 0.26, shadow: false },
+  { id: 'banyan_taro_l', tex: 'taro', pos: [9.19, -20.74], wm: 0.75, lift: -0.12, sway: 0.012, fog: 0.26, shadow: false },
   { id: 'court_basket', tex: 'basket', pos: [6.56, -22.18], wm: 0.67, shadowK: 0.5 },
   { id: 'court_grass', tex: 'mixed_bank', pos: [5.62, -21.87], wm: 1.2, sway: 0.012, shadow: false },
   { id: 'court_leaf', tex: 'wide_leaf', pos: [3.97, -26.5], wm: 1.0, flip: true, sway: 0.012, shadow: false },
@@ -159,6 +164,11 @@ export const STANDING = [
 
   // ================= 院子和前景 =================
   { id: 'yard_tree', tex: 'yard_tree', pos: [-4.36, -5.74], wm: 10.5, anchor: 0.26, sway: 0.004, mistK: 0, shadowK: 0.5 },   // 院子里的一整棵树：透光的黄绿叶子从上方探进画面
+  // 树池里的四丛草叶：用户 2026-11-21 在布局编辑器里添的（原样照搬），长在树脚那片土上
+  { id: 'yard_tree_fern', tex: 'fern', pos: [-6.31, -5.7], wm: 1.5, lift: -0.11, sway: 0.014, shadow: false },
+  { id: 'yard_tree_taro', tex: 'taro', pos: [-5.75, -5.8], wm: 0.94, lift: 0.02, sway: 0.012, shadow: false },
+  { id: 'yard_tree_leaf', tex: 'wide_leaf', pos: [-4.32, -5.71], wm: 0.82, sway: 0.012, shadow: false },
+  { id: 'yard_tree_grass', tex: 'mixed_bank', pos: [-3.03, -5.92], wm: 0.85, lift: -0.1, sway: 0.012, shadow: false },
   { id: 'jar', tex: 'jar', pos: [-7.1, -9.5], wm: 1.15, core: true, lit: 0.3, shadowK: 0.8 },                            // 石水缸：老屋左前方，廊下
   { id: 'lamp_leaves', tex: 'leaves_r', pos: [2.78, -17.6], wm: 1.1, shadow: false, sway: 0.01 },                        // 近处那盏花路灯脚下的一丛叶子
   { id: 'lamp_fern', tex: 'fern', pos: [2.67, -18.29], wm: 0.76, sway: 0.014, shadow: false },
@@ -176,7 +186,7 @@ export const GOSSIP = {
   // 再次出屋时，榕树下的人已经在。fog 是这些卡剩余的雾量比例，band 是贴地雾带的编号和剩余比例。
   reveal: {
     fog: 0.4, band: [0, 0.35],
-    cards: ['talk_plaid', 'talk_granny', 'talk_apron', 'banyan_table', 'banyan_umbrella', 'banyan_stool', 'banyan_rack', 'banyan_jar', 'banyan_basket', 'banyan_taro', 'banyan_fern', 'banyan'],
+    cards: ['talk_plaid', 'talk_granny', 'talk_apron', 'banyan_table', 'banyan_umbrella', 'banyan_stool', 'banyan_rack', 'banyan_jar', 'banyan_basket', 'banyan_taro', 'banyan_fern', 'banyan_fern_l', 'banyan_taro_l', 'banyan'],
   },
 };
 
@@ -188,6 +198,13 @@ export const PATCHES = [
   { id: 'lane_near', tex: 'lane', floor: [LANE.x0, -16.4, LANE.x1, 14], repeat: [1, 4] },
   { id: 'lane_shade', tex: 'lane', floor: [LANE.x0, -31.6, LANE.x1, -16.4], repeat: [1, 2], tint: '#c6bfd3' },
   { id: 'lane_far', tex: 'lane', floor: [LANE.x0, -62, LANE.x1, -31.6], repeat: [1, 4], tint: '#fff5e4' },
+];
+
+// ---- 树下的土：树是扎在土里的，不立在地砖上。每棵树脚下一片边缘不齐的土，压在石板上（index.js 的 addSoil）----
+// at 中心 [x, z] · r 左右、前后两个半径（米）· seed 边缘抖成什么样
+export const SOIL = [
+  { id: 'soil_banyan', at: [BANYAN.x - 0.3, BANYAN.z + 1.1], r: [7.2, 3.6], seed: 11 },      // 大榕树：树根、陶坛、提篮、石桌都在这片土上
+  { id: 'soil_yard_tree', at: [-4.7, -5.6], r: [2.5, 1.25], seed: 29 },                       // 院子里那棵树：石板中间留出来的一个树池
 ];
 
 // ---- 天：第一章自己的蓝天纸云。绕一圈镜像重复 6 次 ----

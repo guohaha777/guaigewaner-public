@@ -4,13 +4,13 @@
 // 还有跟着她进门以后的那一间屋（addRoom：单独搭在身后看不到的地方，镜头在门里的暗处换过去）。
 // 摆在哪、多大都在 layout.js；先后发生什么在 flow.js。
 import { THREE, makeTexture } from '../../render/gl.js';
-import { clamp, lerp, smooth } from '../../core/math.js';
-import { glowTexture, solidCanvas } from '../../render/procedural.js';
+import { clamp, lerp, smooth, rng } from '../../core/math.js';
+import { glowTexture, solidCanvas, cv } from '../../render/procedural.js';
 import { buildAtmosphere } from '../../render/atmosphere.js';
 import { WalkMap } from '../../world/walkmap.js';
 import { Dog } from '../../world/dog.js';
 import { loopFrames } from '../../features/loop-frames.js';
-import { PAINTING, SKY, HOUSE, DOOR, STANDING, GOSSIP, PATCHES, HILLS, ATMOS, ROOM_LIGHT, ROOM_DUST, STATIONS, ENTRY, LOOK, WALK, DOG, MEMORY, ROOM } from './layout.js';
+import { PAINTING, SKY, HOUSE, DOOR, STANDING, GOSSIP, PATCHES, SOIL, HILLS, ATMOS, ROOM_LIGHT, ROOM_DUST, STATIONS, ENTRY, LOOK, WALK, DOG, MEMORY, ROOM } from './layout.js';
 import { STORY_SLOTS } from './story.js';
 import { runChapter1 } from './flow.js';
 import { runExit } from './exit.js';
@@ -122,6 +122,50 @@ function addRoom(world) {
   };
 }
 
+// 树下的土（layout.js 的 SOIL）：树是扎在土里的，不立在地砖上。把那张正俯视的土裁成一片边缘不齐的，压在石板上：
+// 外面一圈淡、往里实，边上长进来几笔草；越靠树根颜色越深（潮）。r：两个半径（米）
+function soilTexture(img, [rx, rz], seed) {
+  const S = 80, W = Math.round(rx * 2 * S), H = Math.round(rz * 2 * S), r = rng(seed), [c, g] = cv(W, H);
+  // 一圈抖着的边：N 个点，离中心的远近各不一样
+  const N = 46, edge = Array.from({ length: N }, () => 0.8 + 0.18 * r());
+  const blob = (k) => {
+    g.beginPath();
+    for (let i = 0; i <= N; i++) {
+      const a = (i / N) * Math.PI * 2, e = edge[i % N] * k, x = W / 2 + Math.cos(a) * (W / 2) * e, y = H / 2 + Math.sin(a) * (H / 2) * e;
+      i ? g.lineTo(x, y) : g.moveTo(x, y);
+    }
+    g.closePath();
+  };
+  // 土：一块 2 米见方，镜像着铺满（没有接缝）
+  const T = 2 * S, tile = () => {
+    for (let ty = 0; ty * T < H; ty++) for (let tx = 0; tx * T < W; tx++) {
+      g.save(); g.translate(tx * T + (tx % 2 ? T : 0), ty * T + (ty % 2 ? T : 0)); g.scale(tx % 2 ? -1 : 1, ty % 2 ? -1 : 1);
+      g.drawImage(img, 0, 0, T, T); g.restore();
+    }
+  };
+  for (const [k, a] of [[1, 0.42], [0.94, 0.7], [0.87, 1]]) { g.save(); blob(k); g.clip(); g.globalAlpha = a; tile(); g.restore(); }      // 往里一圈比一圈实
+  // 靠树根的地方潮一些：当中压一团暗
+  g.save(); blob(0.87); g.clip();
+  const d = g.createRadialGradient(W / 2, H * 0.42, 0, W / 2, H * 0.42, W * 0.42);
+  d.addColorStop(0, 'rgba(70,44,40,0.34)'); d.addColorStop(1, 'rgba(70,44,40,0)');
+  g.fillStyle = d; g.fillRect(0, 0, W, H); g.restore();
+  // 边上零星长进来的草
+  g.lineCap = 'round'; g.globalAlpha = 0.85;
+  for (let i = 0; i < Math.round((W + H) / 9); i++) {
+    const a = r() * Math.PI * 2, e = edge[Math.floor((a / (Math.PI * 2)) * N) % N] * (0.9 + r() * 0.1);
+    const x = W / 2 + Math.cos(a) * (W / 2) * e, y = H / 2 + Math.sin(a) * (H / 2) * e;
+    g.strokeStyle = ['#6f9a48', '#8fb052', '#a9c060'][Math.floor(r() * 3)]; g.lineWidth = 1.6 + r() * 1.8;
+    g.beginPath(); g.moveTo(x, y); g.lineTo(x + (r() - 0.5) * 9, y - 5 - r() * 9); g.stroke();
+  }
+  return makeTexture(c);
+}
+function addSoil(world) {
+  for (const s of SOIL) {
+    world.tex[s.id] = soilTexture(world.tex.soil.image, s.r, s.seed);
+    world.addPatch({ id: s.id, tex: s.id, floor: [s.at[0] - s.r[0], s.at[1] - s.r[1], s.at[0] + s.r[0], s.at[1] + s.r[1]], order: 11.15, tint: s.tint || '#e9d8cc' });
+  }
+}
+
 // 每帧：小狗、门里的光、对焦框要锁的东西（流程按阶段换 S.focusTargets）
 function updateScene(dt, t, ctx) {
   const S = ctx.scene, cam = ctx.hud.camera;
@@ -143,6 +187,7 @@ function build(world, manifest) {
   for (const c of gossipers) c.setVisible(false);
   world.addPortal(DOOR.on, DOOR.rect);
   for (const p of PATCHES) world.addPatch(p);
+  addSoil(world);
 
   return {
     dog: new Dog(world, manifest),
