@@ -258,10 +258,10 @@ export const NIGHT_WALK = { bounds: [NV.at[0] - 2.3, NV.at[1] + 0.7, NV.at[0] + 
 // ---- 小狗 ----
 export const DOG = {
   sniff: [BAY.x + 0.25, 0, HUT.z + 0.35],         // 开场：蹲在棚子前面，低头闻那几捆草药
-  aside: [3.0, 0, -7.6],                          // 拍开回忆以后它让到一边（棚子右前方），看着
-  watch: [-1.4, 0, 0.2],                          // 要转了：跑下转盘，蹲在你脚边看
-  // 夜里：它跑到她窗下坐着，仰头看她织（位置跟着窗洞走：NIGHT.dog）
-  leave: [[-0.5, 0, 2.2], [-0.6, 0, 4.4]],        // 章末：沿土路朝你身后（榕树那边）跑去
+  fieldVia: [-3.45, 0, -4.55],                    // 往菜畦跑，从晾架和草丛前绕过去
+  watch: [-1.4, 0, 0.2],                          // 夜景结束时跑到转盘边的土路上
+  clothSide: 0.40,                                // 停在布的右下方，避开晾架左边的草丛
+  clothOut: 0.85,                                 // 章末停在晾布前，离竹竿的距离
 };
 
 // ---- 白天的回忆：她在地里锄地，歇晌时坐到棚下，向整理草药的黑衣阿婆请教怎么织 ----
@@ -288,7 +288,7 @@ export const MEMORY = {
   // 她踮着脚把布搭上去的那一张（朝左，站在布的右边）：dx 离布的中线多远，hm 从脚尖到指尖多高（米）
   hang: { dx: 0.62, hm: 1.86 },
   // 天亮转回来的那一刻：田棚的屋脊上站着打鸣的那只鸡（只有她和鸡，阿婆不在）。at 脚落在哪 [x, 离地多高] · wm 多大
-  rooster: { at: [0.8, 4.1], wm: 0.55 },
+  rooster: { at: [0.8, 4.07], wm: 0.55 },                           // 脚略压住瓦脊，转盘侧过来时也贴着屋顶
   look: { pitch: -0.03 },                         // 过场里镜头的俯仰
 };
 
@@ -303,7 +303,7 @@ export const MEMORY = {
 //           它们离转轴远，跟着盘转时会甩到最前面来，单独立在一片石板上，穿帮
 //
 // 怎么防穿帮（2026-11-21 精调）：
-//   最前面一排是一整层——她家整栋、屋顶上的大叶、梭形屋、流苏布、线卷楼、右屋整栋、右屋跟前的植物都贴在她家那张卡上（on: 'n_home'），
+//   最前面一排是一整层——她家整栋、左侧大叶、梭形屋、流苏布、线卷楼、右屋整栋、右屋跟前的植物都贴在她家那张卡上（on: 'n_home'），
 //   人怎么走它们之间都不错位（梭头一直插在线卷楼里，楼脚一直在右屋的楼梯后面）。横在巷口的长布和晾衣绳紧贴在这一排后面。
 //   错得开的只有两处：左边墙后的芭蕉和芋叶、两栋房子之间那道巷子里的东西（原来立在你跟前的那丛大叶，用户挪到了她家墙根）。
 //   巷子里从近到远：暗叶 → 巷底小屋 → 蕉叶掩着的矮瓦房 → 树后亮着窗的小楼 → 深色树丛 → 夜山，一层比一层宽：
@@ -325,30 +325,30 @@ export const NIGHT_STANDING = [
   { id: 'n_back_tall', late: true, tex: 'n_back_tall', put: [1026, 1347, 493], foot: 1318, fog: 0.26 },      // 树后亮着一扇窗的小楼（15.7 米）
   { id: 'n_back_low', late: true, tex: 'n_back_low', put: [890, 1395, 1120], foot: 1332, fog: 0.16 },        // 蕉叶掩着的矮瓦房（14.3 米）：横在巷子尽头
   { id: 'n_lane_hut', late: true, tex: 'n_lane_hut', shift: [0, -55], foot: 1352, cut: 1297 },      // 巷底小屋：站在石阶顶上
-  { id: 'n_lane_leaves', late: true, tex: 'n_lane_leaves', foot: 1475 },           // 巷子里的暗叶
+  { id: 'n_lane_leaves', late: true, tex: 'n_lane_leaves', shift: [0, 59], foot: 1475 },     // 巷子里的暗叶，根部贴地
   // ---- 左边墙后、画外 ----
-  { id: 'n_banana', late: true, tex: 'n_banana', put: [-221, 1490, 772], foot: 1520, sway: 0.004 },      // 最左边那棵高芭蕉
-  { id: 'n_taro', late: true, tex: 'n_taro', put: [-226, 1690, 721], foot: 1604, sway: 0.003 },          // 芋叶丛
+  { id: 'n_banana', late: true, tex: 'n_banana', put: [-221, 1520, 772], sway: 0.004 },      // 最左边那棵高芭蕉
+  { id: 'n_taro', late: true, tex: 'n_taro', put: [-252, 1709, 749], foot: 1620, sway: 0.003 },          // 芋叶丛
   // 茅屋那张图的石坡在左下角是斜着切掉的（悬着、边很硬）：后面垫一棵芭蕉，前面两丛大叶把切口盖住，脚下再漫一层低雾（NIGHT.mist 最后一条）
   { id: 'n_hut_banana', late: true, tex: 'n_banana', put: [-2150, 1612, 700], flip: true, sway: 0.004 },      // 茅屋左后的芭蕉
   { id: 'n_left_hut', late: true, tex: 'n_left_hut', put: [-1690, 1630, 1960] },   // 石坡上的茅屋：接在她家的左边，画外
   { id: 'n_hut_leaves', late: true, tex: 'n_roof_leaves', put: [-2050, 1700, 700], flip: true, sway: 0.004 },  // 石坡左脚的一丛大叶
   { id: 'n_hut_leaf', late: true, tex: 'n_front_leaf', put: [-1700, 1720, 480], flip: true, sway: 0.005 },     // 再靠前的一丛
   // ---- 最前面一排：一整层 ----
-  { id: 'n_rope', tex: 'n_rope', foot: 1606 },                         // 晾衣绳：从她家的墙角拉到右屋的楼梯柱
-  { id: 'n_lane_cloth', tex: 'n_lane_cloth', foot: 1608 },             // 横挂在巷口的长布
+  { id: 'n_rope', late: true, tex: 'n_rope', foot: 1606 },             // 晾衣绳：从她家的墙角拉到右屋的楼梯柱
+  { id: 'n_lane_cloth', late: true, tex: 'n_lane_cloth', foot: 1608 },  // 横挂在巷口的长布，跟晾衣绳一起收起
   { id: 'n_home', tex: 'n_home', put: [217, 1616, 1197] },             // 她家整栋。窗洞是透的，窗里的东西在 index.js 的 addNight 里摆
-  { id: 'n_roof_leaves', tex: 'n_roof_leaves', on: 'n_home', sway: 0.004 },          // 屋顶上方伸出来的大叶
+  { id: 'n_roof_leaves', late: true, tex: 'n_roof_leaves', on: 'n_home', put: [-622, 1616, 728], flip: true, sway: 0.004 },  // 她家左侧的大叶，下沿和墙脚同高
   // 连桥和线卷楼怎么接：梭头的下沿正好落在楼中间那一圈平台上（楼的平台在它图上第 205 行左右），像一块跳板搭上去——
   // 所以楼的上下位置是照梭头定的：挪了连桥，楼的 put 下沿要跟着改（梭头下沿在画布第 885 行 → 楼的下沿 = 885 + 楼高 730 − 208）
   { id: 'n_tower', tex: 'n_tower', on: 'n_home', put: [1582, 1407, 223] },           // 线卷楼：楼脚藏在右屋的楼梯后面
   { id: 'n_shuttle', tex: 'n_shuttle', on: 'n_home', put: [985, 899, 733] },         // 梭形连桥：一头搭在她家的屋顶上，一头搭在线卷楼的平台上（写在楼的后面 = 画在楼的前面）
-  { id: 'n_tassel', tex: 'n_tassel', on: 'n_home', put: [1415, 899, 121] },          // 搭在梭形连桥上的流苏布
+  { id: 'n_tassel', tex: 'n_tassel', on: 'n_home', put: [1412, 924, 121] },          // 搭在梭形连桥上的流苏布
   { id: 'n_right', tex: 'n_right', on: 'n_home', put: [1513, 1616, 1643] },          // 右屋整栋：外楼梯、柴垛、竹筐、檐下的长凳
   { id: 'n_right_plants', tex: 'n_right_plants', on: 'n_home', shift: [100, 0] },    // 右屋跟前的三丛植物（跟着右屋往右挪了一点）
-  { id: 'n_grass_a', tex: 'n_grass_a', on: 'n_home' },                 // 挂线的竹竿两边的墙脚草
-  { id: 'n_grass_b', tex: 'n_grass_b', on: 'n_home' },
-  { id: 'n_front_leaf', late: true, tex: 'n_front_leaf', put: [531, 1632, 497], sway: 0.005 },      // 那丛大叶：用户 2026-11-22 从你跟前挪到了她家墙根（门和窗之间）
+  { id: 'n_grass_a', tex: 'n_grass_a', on: 'n_home', shift: [0, 38] },  // 挂线的竹竿两边的墙脚草，下沿落在 1616 行
+  { id: 'n_grass_b', tex: 'n_grass_b', on: 'n_home', shift: [0, 49] },
+  { id: 'n_front_leaf', late: true, tex: 'n_front_leaf', put: [546, 1628, 493], sway: 0.005 },      // 她家门和窗之间墙根的大叶
 ];
 // 窗里、窗台上的东西。写位置的地方都是"在总图画布上的哪里"（rect：[左, 上, 右, 下]；at：[横, 纵]），和拆件是同一套坐标
 export const NIGHT = {
@@ -357,7 +357,7 @@ export const NIGHT = {
   room: { behind: 0.7, crop: [0.18, 0, 0.82, 1], rect: [760, 760, 1440, 1480] },
   // 窗里织布（分层，同一块 1080 × 1740 的画布）：织机一层不动，人一层换图，最前面的横梁和垂布压在人的腿上
   // rect：整块画布放在总图的哪里（她的头在窗洞左侧偏上，织机占满右边）· frames：数线（停住等你拍）→ 投梭 / 打纬轮着换 → 抬头揉眼
-  weaver: { behind: 0.18, rect: [885, 812, 1317, 1508], frames: ['win_count', 'win_throw', 'win_beat', 'win_rub'],
+  weaver: { behind: 0.18, rect: [885, 812, 1317, 1508], frames: ['win_count', 'win_throw', 'win_beat', 'win_rub'], cycles: 9,
     // 梭子一直在她手上（织布画布上的位置 [横, 纵, 斜多少弧度]，w 多长）：
     //   rest 数线、揉眼时搁在布面上她的左手边 · palm 投梭那一下从左手的掌心递到右手的掌心（左手在窗台的线团篮后面，看得见的是它飞出来、落进右手）
     //   fist 打纬时横攥在接住它的右手里
@@ -365,16 +365,11 @@ export const NIGHT = {
       palm: { l: [338, 1070, 0.12], r: [622, 1008, 0.22] }, fist: [620, 936, -0.55] } },
   // 窗里吊着的灯：rect 整盏灯在总图的哪里（灯绳在窗洞上沿以上，被墙挡住）。reach 光照多远（米）
   lamp: { behind: 0.1, rect: [984, 604, 1116, 1017], reach: 3.6, glow: { w: 4.2, h: 3.2, opacity: 0.14, floor: 0.1 } },
-  // 那块旧壮锦：别在窗框里边右侧，她照着它数（只露出上面一段）
-  oldCloth: { behind: 0.08, right: 0.14, wm: 0.24, crop: [0, 0, 1, 0.45] },
   // 窗台上（贴在墙的外面）
   basket: { rect: [952, 1213, 1121, 1340] },                      // 线团篮
   bowl: { rect: [985, 1288, 1064, 1352] },                        // 那碗凉了的饭（总图里是一只搪瓷杯）
-  dog: { u: 1255, out: 0.75 },                                    // 小狗坐在窗下看她织：在总图的哪一列、离墙几米（总图里它坐在窗台上；游戏里的小狗个头大，坐不上去）
-  // 她织的第一块布：从窗台垂到窗外，一行一行往下长。at 布的上沿中点 · rows：夜里快放时一共长几行（一声咔哒一行）
-  newCloth: { at: [1095, 1350], wm: 0.3, rows: 9 },
+  dog: { u: 1290, out: 0.19, stepOut: 0.95 },                     // 窗台右侧睡觉，醒了跳到窗前石板上
   hoe: { u: 830, wm: 0.6 },                                       // 锄头靠在门和窗之间的墙上
-  rooster: { at: [885, 568], wm: 0.44 },                          // 天快亮时叫的那只：脚落在这一点（屋顶上梭形屋翘起来的那截木头梢上——快放那段镜头对着窗，它要在画面里）
   aim: [0.5, 0.5],                                                // 对焦框锁窗洞的哪里 [从左往右, 从下往上]
   head: [0.24, 0.9],                                              // 她说话的气泡浮在窗洞的哪里
   // 草木脚下的一片土（压在石板上；夜里才有）：of 哪一件的脚下 · r [横, 纵] 半径（米）

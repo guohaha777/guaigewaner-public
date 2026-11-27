@@ -50,15 +50,6 @@ function addWheel(world) {
   return c;
 }
 
-// 一张吊着的布露出多少（frac：从上沿往下 0..1）。上沿不动，一行行往下长
-function hang(card, top, frac) {
-  const f = Math.max(0.001, frac);
-  card.uvRect.set(0, 1 - f, 1, f);
-  card.mesh.scale.set(card.w * card.flip, card.fullH * f, 1);
-  card.group.position.y = top - card.fullH * f;
-  card.shadowDirty = true;
-}
-
 // 白天回忆里才有的东西：先摆好、藏着。写了 keep 的在四周褪色以后还留着自己的颜色（她、阿婆、锄头）
 function addMemory(world, manifest) {
   const M = MEMORY, hidden = (c) => { c.setVisible(false); return c; };
@@ -138,9 +129,6 @@ function addNight(world, manifest) {
   const outer = (id, tex, rect, o = {}) => world.addAttached(id, tex, { ...NIGHT_STYLE, sink: 0, ...o, ...M.place(rect, dHome) }, N.home, { direct: true });
   // 屋里的后墙（灯光画在墙上）
   const room = inner('lane_room', 'lane_room', N.room.behind, N.room.rect, { crop: N.room.crop });
-  // 那块旧壮锦：别在窗框里边右侧
-  const oc = N.oldCloth, ocH = oc.wm * ratio('old_brocade') * (oc.crop[3] - oc.crop[1]);
-  const oldCloth = world.addAttached('win_old_cloth', 'old_brocade', { ...NIGHT_STYLE, sink: 0, x: win.x1 - oc.right, y: win.y1 + 0.04 - ocH, z: zHome, w: oc.wm, crop: oc.crop }, N.home, { direct: true, behind: oc.behind });
   // 窗里织布：整块织布画布（1080 × 1740）放在总图的 W.rect 上；每一层在这块画布上各有各的矩形。
   // 从里到外：织机 → 她（四张换着显）→ 梭子 → 最前面的横梁和垂下来的布（压在她的腿上）
   const W = N.weaver, wk = (W.rect[2] - W.rect[0]) / 1080;
@@ -175,25 +163,20 @@ function addNight(world, manifest) {
   const basket = outer('sill_basket', 'yarn_basket', N.basket.rect);
   const bowl = outer('sill_bowl', 'rice_bowl', N.bowl.rect);
   const hoe = world.addAttached('lane_hoe', 'hoe', { actor: true, shadow: false, x: M.at(N.hoe.u, 0, dHome)[0], y: 0, z: zHome, w: N.hoe.wm }, N.home, { direct: true });
-  // 她织的第一块布：从窗台垂到窗外，一行行往下长
-  const nc = N.newCloth, [ncx, clothTop] = M.at(nc.at[0], nc.at[1], dHome);
-  const newCloth = hidden(world.addCard('new_cloth', 'first_cloth', { ...NIGHT_STYLE, sink: 0, x: ncx, y: clothTop, z: zHome + 0.09, w: nc.wm }));
-  newCloth.fullH = nc.wm * ratio('first_cloth');
-  // 屋檐上的公鸡
-  const RA = manifest.rooster.anim, [rx, ry] = M.at(N.rooster.at[0], N.rooster.at[1], dHome);
-  const rooster = hidden(world.addCard('rooster', 'rooster', { ...NIGHT_STYLE, sink: 0, x: rx, y: ry, z: zHome + 0.16, anim: RA, animM: N.rooster.wm / RA.fw, rise: 0 }));      // 比贴在墙上的那些（大叶、梭形屋）再靠前一点：站在它们前面
-  // 小狗坐在窗下
-  const dogAt = new THREE.Vector3(M.at(N.dog.u, 0, dHome)[0], 0, zHome + N.dog.out);
+  // 小狗睡在窗台右侧，醒后落到窗前石板上
+  const dogX = M.at(N.dog.u, 0, dHome)[0];
+  const dogAt = new THREE.Vector3(dogX, win.y0, zHome + N.dog.out);
+  const dogStep = new THREE.Vector3(dogX, 0, zHome + N.dog.stepOut);
   // 窗前、巷口的几点萤火：加色的小光点，慢慢游（平时藏着，夜里才显）
   const FF = N.fireflies, fireflies = buildAtmosphere(world.scene, { haze: false, motes: { count: FF.count, size: FF.size,
     box: [win.x0 - FF.box[0], FF.box[2], zHome + FF.box[4], win.x1 + FF.box[1], FF.box[3], zHome + FF.box[5]] } }).motePoints;
   fireflies.visible = false;
-  const props = [room, oldCloth, loom, loomFront, lamp, basket, bowl, hoe];
-  return { scenery, far, late, fireflies, props, house: home, win, weaver, shuttle, lamp, bulb, glow, oldCloth, newCloth, bowl, hoe, rooster,
-    dogAt,
+  const props = [room, loom, loomFront, lamp, basket, bowl, hoe];
+  return { scenery, far, late, fireflies, props, house: home, win, weaver, shuttle, lamp, bulb, glow, bowl, hoe,
+    dogAt, dogStep,
     aim: new THREE.Vector3(win.x0 + win.w * N.aim[0], win.y0 + win.h * N.aim[1], zHome),
     head: new THREE.Vector3(win.x0 + win.w * N.head[0], win.y0 + win.h * N.head[1], zHome),
-    growCloth: (frac) => hang(newCloth, clothTop, frac) };
+  };
 }
 
 // 夜里的天：星空是一整张（features/daynight.js 翻过去的那一面），上面 15 朵云各飘各的。
@@ -295,7 +278,7 @@ function addGate(world) {
 // 地上的泥坪、菜畦、盘里那段土路跟着转；夜里的小径和横街是背面的地
 function addTurntable(world, mem, rack, night, nightFloor) {
   const tt = new Turntable(world, TURN.at), [px, pz] = TURN.at;
-  const off = /^(karst|gate|ridge|cane|dog)/, nightCards = new Set([...night.scenery, ...night.far, ...night.props, ...Object.values(night.weaver), ...night.shuttle.cards, night.newCloth, night.rooster]);
+  const off = /^(karst|gate|ridge|cane|dog)/, nightCards = new Set([...night.scenery, ...night.far, ...night.props, ...Object.values(night.weaver), ...night.shuttle.cards]);
   for (const c of world.list) {
     if (nightCards.has(c) || off.test(c.id)) continue;
     const base = c.host || c;
@@ -304,7 +287,6 @@ function addTurntable(world, mem, rack, night, nightFloor) {
   for (const c of [...night.scenery, ...night.props]) tt.add(1, c, true);
   for (const [tex, c] of Object.entries(night.weaver)) tt.add(1, c, tex === NIGHT.weaver.frames[0]);      // 转过来时她在数线
   tt.add(1, night.shuttle.cards[0], false); tt.add(1, night.shuttle.cards[1], true);                       // 转过来时梭子搁在布面上，她的左手按着
-  tt.add(1, night.newCloth, false); tt.add(1, night.rooster, false);
   for (const id of TURN_PATCHES) tt.addPatch(world.patches[id].mesh);
   for (const m of nightFloor) tt.addPatch(m, 1);
   tt.set(0);
@@ -377,7 +359,10 @@ function build(world, manifest) {
     lens: buildLens(world, LENS),
     rays: atmos.rays, motes: atmos.motePoints,
     bay: v3([BAY.x, 0.05, BAY.z]),                                      // 棚下（拍开回忆要对准的地方）
-    path: { sniff: v3(DOG.sniff), aside: v3(DOG.aside), watch: v3(DOG.watch), window: night.dogAt, leave: DOG.leave.map(v3) },
+    path: {
+      sniff: v3(DOG.sniff), fieldVia: v3(DOG.fieldVia), watch: v3(DOG.watch), window: night.dogAt, windowStep: night.dogStep,
+      cloth: v3([MEMORY.rack.x + DOG.clothSide, 0, rack.colour.group.position.z + DOG.clothOut]),
+    },
     tapIds: ['dog'],
     walk: walkOf(WALK), walks: { day: walkOf(WALK), night: walkOf(NIGHT_WALK) },
     focusTargets: null, tick: null,

@@ -3,15 +3,15 @@
 //   0 进来      从第一章穿过甘蔗地过来（maps/chapter1/exit.js → enter.js），或者直接从这一章开始：开屏织锦 → 纸卡立起来
 //   1 循声      田里没有人，晾架的竹竿上是空的。田棚下只剩一只矮凳、几捆草药，小狗蹲在棚子前面闻
 //   2 拍开回忆  举相机对准棚下，对焦框锁定，拍下（这一张进"留念"）
-//   3 褪色      【过场，可跳过】四周褪成做旧的土黄，只有田棚那块泥坪和她锄的那块菜畦还是彩色的。棚下，黑衣阿婆在摔打草药；彩色的她在菜畦里锄地，锄了几下，扛着锄头走过来，
+//   3 褪色      【过场，可跳过】小狗朝菜畦跑去，边跑边淡去。四周褪色，黑衣阿婆在棚下摔打草药，红姐在菜畦里锄了几下，扛着锄头走过来，
 //               把锄头靠在柱子上，坐到阿婆对面喝水
 //   4 棚下请教  她们在棚下一问一答地演着（喝水 → 探身问 → 阿婆抬头 → 阿婆拿草茎比划 → 她照着比划）：等你拍（剧情照片）
 //   5 转盘      她问，阿婆答。【过场，可跳过】镜头退到路口，整台布景绕着竖轴转半圈：白天的田边转到背后，晚上的村巷转到面前，
-//               天翻成夜，镜头走到巷口的横街上——眼前就是那张夜景总图。她家的窗里亮着灯，小狗跑到窗下坐着看
+//               天翻成夜，镜头走到巷口的横街上。她家的窗里亮着灯，小狗趴在窗台上睡觉
 //   6 窗前      她在窗里照着旧布数线：等你拍（剧情照片）。巷子进不去，可以在横街上左右走几步
-//   7 一夜      她说话。【过场，可跳过】这一夜是快放的：每"咔哒"一声，窗台上垂下来的布长出一行，月亮挪一格；鸡叫，她抬头揉眼。
+//   7 一夜      她说话。【过场，可跳过】夜里投梭、打纬逐渐加快，每"咔哒"一声月亮挪一格，末了她抬头揉眼。
 //               转盘再转半圈，回到白天，颜色也回来了：清早的田边只有她和鸡——她把织好的第一块布搭上棚边的竹竿，屋脊上的鸡在打鸣
-//   8 颜色回来  她和鸡淡去，竹竿上那块布亮着颜色。榕树左边传来快门声，小狗朝那边跑去 → "贰｜田边 · 完"，自由走动
+//   8 颜色回来  她淡去，鸡留在屋脊上。小狗跑到第一块布前，相机提示这块布。榕树左边传来快门声 → "贰｜田边 · 完"，自由走动
 //
 // 相机里的彩蛋（lens.js）随时都在：白天对着草甸把取景缩到最小是福田纹；夜里对着天放大是八角星。
 // 摆在哪在 layout.js（MEMORY 白天的回忆、NIGHT 晚上那一套、TURN 转盘），说什么在 content.js；
@@ -41,6 +41,12 @@ export async function runChapter2(ctx, S, { entered = false } = {}) {
   const tip = (text, life = 4) => tips.show(text, ctx.vp.ui.cx, G.mode === 'cam' ? cam.rect.y + cam.rect.h - 28 : ctx.vp.H * 0.64, life);
   const inFrame = (p, pad = 8) => { const q = world.toScreen(p); return q.front && cam.inFrame(q, pad); };
   const yawTo = (x, z) => Math.atan2(-(x - rig.pos.x), -(z - rig.pos.z));      // 从你站的地方看向 (x, z) 要朝哪（向左为正）
+  const showCameraHint = (point, rx, ry = rx) => {
+    cam.lcdHint = 1;
+    if (G.mode === 'walk') sfx.beep();
+    S.focusTargets = () => (cam.camT > 0.9 ? [{ p: world.toScreen(point), kind: 'lock', rx, ry }] : []);
+  };
+  const clearCameraHint = () => { cam.lcdHint = 0; S.focusTargets = null; };
   // 取景框的中心看过去是哪个方向（世界里的单位向量）
   const aimDir = () => {
     const rg = cam.region, { W, H } = ctx.vp, o = world.camera.position;
@@ -61,6 +67,7 @@ export async function runChapter2(ctx, S, { entered = false } = {}) {
   };
   let act = null;                                                              // 棚下那段戏：{ t0 从哪一刻开始算拍子, sit 她坐下了没有, hold 停在哪一拍（说话时）}
   let lampK = 0;                                                               // 窗外那团光有多亮（0 灭 · 1 夜里）
+  let roosterStart = null;                                                     // 天亮后公鸡用两帧交替抬头、歇着
   const grannyFrame = (i) => { if (mem.granny.frame !== i) mem.granny.setFrame(i); };
   S.tick = (dt, t) => {
     const day = sky.now === 'day' && tod.x + tod.y < 0.01 && SHARED.grey.value < 0.01, up = G.mode === 'cam' && cam.camT > 0.9;
@@ -72,6 +79,10 @@ export async function runChapter2(ctx, S, { entered = false } = {}) {
       const el = clock.t - act.t0, [her, gran] = act.hold || (act.sit ? PLAY[Math.floor(el / M.beat) % PLAY.length] : [0, -1]);
       grannyFrame(gran < 0 ? Math.floor(el / 0.34) % 2 : gran);
       if (act.sit && mem.sit.frame !== her) mem.sit.setFrame(her);
+    }
+    if (roosterStart !== null) {
+      const frame = (t - roosterStart) % 5 < 0.55 ? 1 : 0;
+      if (mem.cock.frame !== frame) mem.cock.setFrame(frame);
     }
     // 灯亮着的时候光轻轻呼吸
     night.glow[0].material.uniforms.opacity.value = N.lamp.glow.opacity * lampK * (0.92 + 0.08 * Math.sin(t * 2.3));
@@ -180,7 +191,7 @@ export async function runChapter2(ctx, S, { entered = false } = {}) {
   // ---------- 2 拍开回忆：对准棚下 ----------
   // 棚下的几个点：地面、半人高的地方、两个座位——有一个在取景框里就算对准了（不让你白拍）
   const bay = [S.bay, new THREE.Vector3(BAY.x, 0.9, BAY.z), new THREE.Vector3(M.sit.x, 0.5, BAY.z), new THREE.Vector3(M.granny.x, 0.5, BAY.z)];
-  S.focusTargets = () => (cam.camT < 0.9 ? [] : [{ p: world.toScreen(bay[1]), kind: 'lock', rx: 0.34, ry: 0.34 }]);
+  showCameraHint(bay[1], 0.34);
   onShutter(() => { if (bay.some((p) => inFrame(p))) G.shotEave = true; return {}; });
   // 举着相机一阵子还没拍到：提醒一次，隔一阵再提醒
   (async () => {
@@ -192,7 +203,7 @@ export async function runChapter2(ctx, S, { entered = false } = {}) {
   await clock.until(() => G.shotEave);
 
   // ---------- 3 褪色：四周褪成灰，棚下的阿婆和地里的她是彩色的。【过场】----------
-  tips.clearAll(); S.focusTargets = null; onShutter(); G.next = null;
+  tips.clearAll(); clearCameraHint(); onShutter(); G.next = null;
   await clock.until(() => !G.shooting);                                        // 等拍下的那张飞进缩略图
   G.cut = true; G.canCamera = false;
   await clock.until(() => !G.moving);
@@ -200,17 +211,25 @@ export async function runChapter2(ctx, S, { entered = false } = {}) {
   G.mode = 'cut';
   let cut = new Cutscene(ctx), cc = cut.clock;
   if (fast) cut.skip();
-  // 小狗让到一边看着
-  G.dogBusy = true;
-  dog.run([dog.position.clone(), P.aside], { speed: cut.speed(3.2) }, { clock: cc, onStep: step }).then(() => dog.play('sit', { clip: 'sit', loop: true, flip: -1 }));
   const greying = S.grey.fade(cc, 1.4);
   sfx.paper(0.14, 0);
   // 棚下：空凳子和那几捆草药换成阿婆——她在摔打草药
   for (const c of [mem.stool, mem.herbs]) fadeCard(cc, c, 0, 0.6);
   mem.granny.setFrame(0); fadeCard(cc, mem.granny, 1, 0.8);
   act = { t0: clock.t, sit: false, hold: null };
-  // 镜头转向左边的菜畦：她在锄地
+  // 镜头跟着小狗往菜畦走，它边跑边淡去，镜头接到正在锄地的红姐
   const H = M.hoeing, her = mem.hoeing;
+  const field = new THREE.Vector3(...H.at), start = dog.position.clone();
+  const dogSpeed = cut.speed(4.4), runTime = (start.distanceTo(P.fieldVia) + P.fieldVia.distanceTo(field)) / dogSpeed;
+  const eyeOnDog = follow(cc, rig, () => dog.position, { lag: 0.22, lead: 0.06 });
+  const startPitch = rig.pitch;
+  cc.tween(0.5, (k) => { rig.pitch = lerp(startPitch, -0.19, k); });
+  await Promise.all([
+    dog.run([start, P.fieldVia, field], { speed: dogSpeed }, { clock: cc, onStep: step }),
+    cc.tween(runTime, (k) => dog.setOpacity(1 - smooth(0.12, 0.98, k)), ease.lin),
+  ]);
+  eyeOnDog.stop();
+  dog.show(false);
   glide(cc, rig, { yaw: yawTo(H.at[0], H.at[2]) - 0.06, pitch: M.look.pitch, dur: 1.0 });
   her.setFrame(0); fadeCard(cc, her, 1, 0.6);
   await cc.wait(0.7);
@@ -242,7 +261,7 @@ export async function runChapter2(ctx, S, { entered = false } = {}) {
   // ---------- 4 棚下请教：她们一问一答地演着，等你拍（剧情照片）----------
   Object.assign(G, { cut: false, mode: 'walk', canCamera: true });
   const duo = new THREE.Vector3(...M.aim);
-  S.focusTargets = () => (cam.camT > 0.9 && !G.shotAsk ? [{ p: world.toScreen(duo), kind: 'lock', rx: 0.34, ry: 0.3 }] : []);
+  showCameraHint(duo, 0.34, 0.3);
   onShutter(() => {
     if (G.shotAsk || !bay.some((p) => inFrame(p))) return {};
     G.shotAsk = true;
@@ -252,7 +271,7 @@ export async function runChapter2(ctx, S, { entered = false } = {}) {
   await clock.until(() => G.shotAsk);
 
   // ---------- 5 她问，阿婆答；然后转盘转起来：白天转走，晚上转来。【过场】----------
-  tips.clearAll(); S.focusTargets = null; onShutter();
+  tips.clearAll(); clearCameraHint(); onShutter();
   await clock.until(() => !G.shooting);
   G.cut = true; G.canCamera = false;
   await clock.until(() => !G.moving);
@@ -275,17 +294,16 @@ export async function runChapter2(ctx, S, { entered = false } = {}) {
   act.hold = [2, 3];
   cut = new Cutscene(ctx); cc = cut.clock;
   if (fast) cut.skip();
-  // 镜头退到路口；小狗跑下转盘，蹲在你脚边
-  dog.run([dog.position.clone(), P.watch], { speed: cut.speed(4.2) }, { clock: cc, onStep: step }).then(() => dog.play('sit', { clip: 'sit', loop: true, flip: 1 }));
+  // 镜头退到路口
   await glide(cc, rig, { to: T.watch.pos, yaw: T.watch.yaw, pitch: T.watch.pitch, dur: 1.3 });
   act = null;                                                                  // 她们停在比划的那一下，跟着转走
   await turn(cc, 'night');
-  // 镜头走到巷口的横街上（总图的站位）；小狗跑到她窗下坐着，仰头看她织
+  // 镜头走到巷口时，小狗已经趴在窗边睡着了
+  dog.at(P.window); dog.setOpacity(1); dog.setShadow(false); dog.show(true);
+  dog.play('lie', { flip: -1, frames: [6, 7], fps: 2, loop: true });
   const street0 = NIGHT_STATIONS[0];
   const arrive = glide(cc, rig, { to: street0.pos, yaw: street0.yaw, pitch: street0.pitch, dur: 1.6 });
   cc.tween(1.2, setLate, ease.out);                                            // 走进去的时候，巷子里一层层的纵深、跟前的大叶才显出来
-  await dog.run([dog.position.clone(), P.window], { speed: cut.speed(4.4) }, { clock: cc, onStep: step });
-  dog.play('sit', { clip: 'sit', loop: true, flip: -1 });
   await arrive;
   cut.end();
 
@@ -298,7 +316,7 @@ export async function runChapter2(ctx, S, { entered = false } = {}) {
   // 换一个样子。数线、揉眼的时候梭子搁在布面上，被她的左手按着；投梭、打纬时梭子在哪由下面那段戏摆
   const setPose = (name) => { if (pose) pose.setVisible(false); pose = weaver[name]; pose.setOpacity(1); pose.setVisible(true); if (SH.rest[name]) shuttle.put(SH.rest[name], true); };
   const win = night.win, winPts = [night.aim, new THREE.Vector3(win.x0 + 0.2, win.y0 + 0.4, night.aim.z), new THREE.Vector3(win.x1 - 0.2, win.y0 + 0.4, night.aim.z)];
-  S.focusTargets = () => (cam.camT > 0.9 && !G.shotNight ? [{ p: world.toScreen(night.aim), kind: 'lock', rx: 0.32, ry: 0.32 }] : []);
+  showCameraHint(night.aim, 0.32);
   onShutter(() => {
     if (G.shotNight || !winPts.some((p) => inFrame(p))) return {};
     G.shotNight = true;
@@ -317,7 +335,7 @@ export async function runChapter2(ctx, S, { entered = false } = {}) {
   await clock.until(() => G.shotNight);
 
   // ---------- 7 她这才把话说出来；这一夜是快放的。【过场】----------
-  tips.clearAll(); S.focusTargets = null; onShutter(); G.next = null;
+  tips.clearAll(); clearCameraHint(); onShutter(); G.next = null;
   await clock.until(() => !G.shooting);
   G.cut = true; G.canCamera = false;
   await clock.until(() => !G.moving);
@@ -333,66 +351,72 @@ export async function runChapter2(ctx, S, { entered = false } = {}) {
   if (fast) cut.skip();
   if (cfg.talk && !fast && !dlg.skipping) { dlg.skipOk = false; said = dlg.say(LINES[1].text, { auto: 6.5 }); }      // 第二句说着，夜已经在走了（这一句没有气泡上的"跳过"，用右上角那个）
   clock.until(() => { if (cut.skipped && dlg.active) dlg.skip(); return cut.done; });
-  // 一夜织成一块布：投梭、打纬轮着换，每"咔哒"一声布从窗台往下长出一行、月亮挪一格；越织越快
-  const rows = N.newCloth.rows, [m0, m1] = DISC.moon;
-  night.growCloth(0); night.newCloth.setOpacity(1); night.newCloth.setVisible(true);
-  for (let i = 0; i < rows; i++) {
-    const beat = lerp(0.34, 0.15, i / (rows - 1));
+  // 投梭、打纬轮着换，越织越快；每次打纬月亮挪一格
+  const cycles = N.weaver.cycles, [m0, m1] = DISC.moon;
+  for (let i = 0; i < cycles; i++) {
+    const beat = lerp(0.34, 0.15, i / (cycles - 1));
     const p0 = SH.palm.l, p1 = SH.palm.r;
     setPose('win_throw');
     shuttle.put(p0);
     cc.tween(beat * 0.7, (k) => shuttle.put(p0.map((v, j) => lerp(v, p1[j], k))), ease.out);     // 梭子从左手的掌心递进右手
     await cc.wait(beat);
     setPose('win_beat'); shuttle.put(SH.fist, true); sfx.clack(0.9, -0.15);                       // 打纬：梭子攥在接住它的右手里
-    const a = i / rows, b = (i + 1) / rows;
-    cc.tween(beat * 0.6, (k) => night.growCloth(lerp(a, b, k)), ease.out);
-    sky.moveDisc(lerp(m0[0], m1[0], b), lerp(m0[1], m1[1], b));                // 月亮一格一格挪，不是滑过去
+    const progress = (i + 1) / cycles;
+    sky.moveDisc(lerp(m0[0], m1[0], progress), lerp(m0[1], m1[1], progress));
     await cc.wait(beat);
   }
-  night.growCloth(1);
-  // 鸡叫：屋顶上弹起一只纸公鸡。她抬起头，揉了揉眼睛。小狗爬起来，先跑回路口
-  const cock = night.rooster;
-  cock.setFrame(0); cock.setVisible(true);
-  await cc.tween(0.35, (k) => { cock.rise = k; }, ease.back);
-  cock.setFrame(1); sfx.crow(0.2);
-  if (!cut.skipped) tips.show('（鸡叫了）', ctx.vp.ui.cx, ctx.vp.H * 0.2, 2.2, onSky());
+  // 织完，她抬起头揉眼，小狗醒来跑回路口
   setPose('win_rub');
-  const back = dog.run([dog.position.clone(), P.watch], { speed: cut.speed(4.2) }, { clock: cc, onStep: step }).then(() => dog.play('sit', { clip: 'sit', loop: true, flip: 1 }));
+  const back = (async () => {
+    dog.play('lie', { frames: [6, 5, 4, 3, 2, 1, 0], fps: 12, loop: false });
+    await cc.wait(0.6);
+    const speed = cut.speed(4.2);
+    await dog.run([dog.position.clone(), P.windowStep], { speed }, { clock: cc });
+    dog.setShadow(true);
+    await dog.run([P.windowStep, P.watch], { speed }, { clock: cc, onStep: step });
+    dog.play('sit', { clip: 'sit', loop: true, flip: 1 });
+  })();
   cc.tween(0.9, (k) => setLate(1 - k), ease.in);                                // 镜头往后退的时候，巷子里的纵深、跟前的大叶先收掉（退远了它们是孤零零的几片）
   await glide(cc, rig, { to: T.watch.pos, yaw: T.backYaw, pitch: T.watch.pitch, dur: 1.2 });
   if (said) await said;
   dlg.close(); dlg.skipOk = true; dlg.skipping = false;
   await back;
-  cock.setFrame(0);
 
-  // 转盘再转半圈，回到白天：颜色也回来了。清早的田边只有她和鸡——她把织好的第一块布搭上棚边的竹竿，屋脊上那只鸡还在打鸣；
+  // 转盘再转半圈，回到白天：颜色也回来了。清早的田边只有她和鸡——她把织好的第一块布搭上棚边的竹竿，屋脊上的鸡开始打鸣；
   // 阿婆不在（用户 2026-11-22），棚下是空凳子和那几捆草药
   tt.prepare(mem.sit, false); tt.prepare(mem.hoe, false); tt.prepare(mem.granny, false);
   for (const c of [mem.stool, mem.herbs]) { c.setOpacity(1); tt.prepare(c, true); }
   if (mem.hang) { mem.hang.setOpacity(1); tt.prepare(mem.hang, true); }
   S.rack.colour.setOpacity(1); tt.prepare(S.rack.colour, true);
-  mem.cock.setFrame(1); mem.cock.setOpacity(1); tt.prepare(mem.cock, true);
+  tt.prepare(mem.cock, true);
   await turn(cc, 'day');
-  cock.rise = 0;
+  roosterStart = clock.t;
   sfx.crow(0.14);
   await cc.wait(1.4);
 
-  // ---------- 8 颜色回来：她和鸡淡去；竹竿上那块布亮着颜色 ----------
-  mem.cock.setFrame(0);
-  for (const c of [mem.hang, mem.cock].filter(Boolean)) fadeCard(cc, c, 0, 1.6);
+  // ---------- 8 颜色回来：她淡去；竹竿上那块布亮着颜色 ----------
+  if (mem.hang) fadeCard(cc, mem.hang, 0, 1.6);
   await cc.wait(1.7);
   tod.z = 0; lampK = 0;
   S.rack.colour.mat.uniforms.uSway.value = 0.03;                               // 那块布被风掀起一个角
+  const cloth = pointOf(S.rack.colour);
+  await Promise.all([
+    dog.run([dog.position.clone(), P.cloth], { speed: cut.speed(4.6) }, { clock: cc, onStep: step }),
+    glide(cc, rig, { yaw: yawTo(cloth.x, cloth.z), pitch: -0.06, dur: 1.15 }),
+  ]);
+  dog.play('lookback', { flip: 1, clip: 'lookback', loop: false });
   cut.end();
-  // 过场到这里就完了，镜头还给你。下一处的声音传过来；小狗回头看你一眼，沿土路朝那边跑去（它自己跑，不拉着你的镜头）
-  Object.assign(G, { cut: false, mode: 'walk', canCamera: true });
+  // 镜头还给玩家，第一块布接住下一处传来的快门声
+  Object.assign(G, { cut: false, mode: 'walk', canCamera: true, dogBusy: false });
+  showCameraHint(cloth, 0.3);
+  onShutter(() => {
+    if (inFrame(cloth)) { clearCameraHint(); onShutter(); }
+    return {};
+  });
   await clock.wait(fast ? 0.1 : 0.5);
-  THREAD.sound.split('\n').forEach((line, i) => tips.show(line, ctx.vp.ui.cx, ctx.vp.H * 0.2 + i * 26, THREAD.hold, onSky()));
+  const threadStyle = onSky({ color: '#785f77' });
+  THREAD.sound.split('\n').forEach((line, i) => tips.show(line, ctx.vp.ui.cx, ctx.vp.H * 0.2 + i * 26, THREAD.hold, threadStyle));
   await clock.wait(fast ? 0.1 : 0.9);
-  if (!fast) await dog.playOnce('lookback', { flip: -1, clip: 'lookback' });
-  await dog.run([dog.position.clone(), ...P.leave], { speed: fast ? 40 : 4.6 }, { clock, onStep: step });
-  dog.show(false);
-  G.dogBusy = false;
   tips.show(HINTS.end, ctx.vp.ui.cx, ctx.vp.H * 0.12, 1e6, onSky({ size: 19, spacing: 8 }));
   // 自由走动：点一下在几个站位之间轮着走
   ctx.onArrive = null; G.next = null; G.free = true;
