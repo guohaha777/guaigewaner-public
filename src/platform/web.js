@@ -5,7 +5,7 @@
 //   canvas, size{w,h,dpr}, hasTouch, safeInsets()
 //   on('resize' | 'pointer' | 'tilt' | 'shake' | 'key' | 'wheel', fn)
 //   createCanvas / loadImage / loadJSON / saveImage
-//   startMotion()（必须在一次点击里调用）/ motionActive / audio() / vibrate()
+//   startMotion()（必须在一次点击里调用）/ motionActive / vibrate()
 //   raf / now / restart / query / goto(参数) / storage.get / storage.set
 
 const canvas = document.getElementById('stage');
@@ -81,8 +81,6 @@ function onMotion(e) {
   lastAcc = { x: a.x, y: a.y, z: a.z };
 }
 
-let audioCtx = null;
-
 // 调试开关：见 raf()
 const PUMP = new URLSearchParams(location.search).has('pump');
 if (PUMP) globalThis.__rafQueue = [];
@@ -118,11 +116,6 @@ export const platform = {
     } catch (e) { return false; }
   },
   get motionActive() { return motion.active; },
-  audio() {
-    if (!audioCtx) { const A = window.AudioContext || window.webkitAudioContext; if (A) audioCtx = new A(); }
-    if (audioCtx && audioCtx.state === 'suspended') audioCtx.resume();
-    return audioCtx;
-  },
   vibrate(ms) { try { navigator.vibrate && navigator.vibrate(ms); } catch (e) { /* 忽略 */ } },
   saveImage(cv, name) {
     cv.toBlob((blob) => {

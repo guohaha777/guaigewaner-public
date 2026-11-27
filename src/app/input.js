@@ -87,10 +87,10 @@ export class Input {
 
   // 轻点：按现在的状态决定是什么意思
   tap(x, y) {
-    const { ctx } = this, { state: G, hud, world, sfx, map } = ctx, cam = hud.camera;
+    const { ctx } = this, { state: G, hud, world, map } = ctx, cam = hud.camera;
     if (G.mode === 'load') return;
     if (G.mode === 'title') {
-      if (!G.startTap && hud.loading.woven) { G.startTap = true; sfx.start(); platform.startMotion(); }   // 声音和陀螺仪必须在点击里申请
+      if (!G.startTap && hud.loading.woven) { G.startTap = true; platform.startMotion(); }   // 陀螺仪权限由点击触发
       return;
     }
     if (hud.album.blocking) return hud.album.tap(x, y);

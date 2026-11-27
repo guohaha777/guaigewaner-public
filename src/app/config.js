@@ -7,7 +7,6 @@ const flag = (k) => { const v = q(k); return v !== null && v !== '0' && v !== 'f
 export const config = {
   // ---- 调试开关（地址后加 ?xxx=1）----
   skip: Number(q('skip') || 0),    // 1 跳过开场的引导，2 直接到小狗喝水（跳过名石和阿姐），3 直接到序章的结尾（小狗在第一户人家门口）
-  sound: flag('sound'),            // 默认不出声：现在只评画面和交互
   talk: q('talk') !== '0',         // 默认开：红姐和阿姐的字条对话（序章的故事靠它）。?talk=0 关掉，只看画面和交互
   ref: flag('ref'),                // 对位模式：机位和视野与场景原图一致，方便叠图比较
   still: flag('still'),            // 连草木的微风也关掉

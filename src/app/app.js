@@ -53,7 +53,6 @@ export async function boot(wantMap = null) {
   };
   resize(); platform.on('resize', resize);
   platform.on('tilt', (gx, gy) => { sensor.gx = gx; sensor.gy = gy; });
-  platform.on('shake', () => { sfx.paper(0.2); });
 
   // ---- 主循环：先跑起来，加载页要动 ----
   const frame = () => {
