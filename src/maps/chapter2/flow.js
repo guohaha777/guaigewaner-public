@@ -8,9 +8,9 @@
 //   4 棚下请教  她们在棚下一问一答地演着（喝水 → 探身问 → 阿婆抬头 → 阿婆拿草茎比划 → 她照着比划）：等你拍（剧情照片）
 //   5 转盘      她问，阿婆答。【过场，可跳过】镜头退到路口，整台布景绕着竖轴转半圈：白天的田边转到背后，晚上的村巷转到面前，
 //               天翻成夜，镜头走到巷口的横街上。她家的窗里亮着灯，小狗趴在窗台上睡觉
-//   6 窗前      她在窗里照着旧布数线：等你拍（剧情照片）。巷子进不去，可以在横街上左右走几步
-//   7 一夜      她说话。【过场，可跳过】夜里投梭、打纬逐渐加快，每"咔哒"一声月亮挪一格，末了她抬头揉眼。
-//               转盘再转半圈，回到白天，颜色也回来了：清早的田边只有她和鸡——她把织好的第一块布搭上棚边的竹竿，屋脊上的鸡在打鸣
+//   6 窗前      她在窗里匀速织布：等你拍（剧情照片）。巷子进不去，可以在横街上左右走几步
+//   7 一夜      【过场，可跳过】拍照后显示她的对白。每次打纬时月亮挪一格，末了她抬头揉眼，停一下再转回白天。
+//               转盘再转半圈，回到白天，颜色也回来了：清早的田边只有她和鸡——她把织好的第一块布搭上棚边的竹竿，鸡在屋脊上来回走
 //   8 颜色回来  她淡去，鸡留在屋脊上。小狗跑到第一块布前，相机提示这块布。榕树左边传来快门声 → "贰｜田边 · 完"，自由走动
 //
 // 相机里的彩蛋（lens.js）随时都在：白天对着草甸把取景缩到最小是福田纹；夜里对着天放大是八角星。
@@ -24,7 +24,7 @@ import { fadeCard, slideCard } from '../../features/stage.js';
 import { glide, follow } from '../../features/camera-moves.js';
 import { Cutscene } from '../../features/cutscene.js';
 import { STATIONS, NIGHT_STATIONS, LOOK, NIGHT_LOOK, MEMORY, NIGHT, TURN, TURN_PATCHES, DISC, YARD, PATH, LENS, BAY } from './layout.js';
-import { HINTS, DAY_LINES, LINES, THREAD, MOTIFS, NIGHT_NOTES } from './content.js';
+import { HINTS, DAY_LINES, NIGHT_LINES, THREAD, MOTIFS, NIGHT_NOTES } from './content.js';
 
 const SNIFF = [0, 1, 5, 6, 7, 6, 5, 1];        // 小狗嗅的那几帧（dog_drink 图集，从 0 数）
 // 棚下那段戏：一拍一个样子 [她坐着的第几帧, 阿婆的第几帧]。她：0 喝水 · 1 探身问 · 2 照着比划；阿婆：-1 摔打（两帧来回）· 2 抬头 · 3 拿草茎比划
@@ -67,7 +67,19 @@ export async function runChapter2(ctx, S, { entered = false } = {}) {
   };
   let act = null;                                                              // 棚下那段戏：{ t0 从哪一刻开始算拍子, sit 她坐下了没有, hold 停在哪一拍（说话时）}
   let lampK = 0;                                                               // 窗外那团光有多亮（0 灭 · 1 夜里）
-  let roosterStart = null;                                                     // 天亮后公鸡用两帧交替抬头、歇着
+  let roosterStart = null;                                                     // 天亮后沿屋脊往返，到头停一拍
+  const weaving = ['win_count', 'win_throw', 'win_beat'];
+  let weaveStart = null, weavePose = night.weaver.win_count;
+  let moonBeats = null;                                                         // 拍完夜窗后，月亮随打纬前进
+  const setWeavePose = (name) => {
+    const next = night.weaver[name];
+    if (next === weavePose) return;
+    tt.prepare(weavePose, false);
+    weavePose.setVisible(false);
+    tt.prepare(next, true);
+    next.setVisible(night.house.group.visible);
+    weavePose = next;
+  };
   const grannyFrame = (i) => { if (mem.granny.frame !== i) mem.granny.setFrame(i); };
   S.tick = (dt, t) => {
     const day = sky.now === 'day' && tod.x + tod.y < 0.01 && SHARED.grey.value < 0.01, up = G.mode === 'cam' && cam.camT > 0.9;
@@ -80,9 +92,29 @@ export async function runChapter2(ctx, S, { entered = false } = {}) {
       grannyFrame(gran < 0 ? Math.floor(el / 0.34) % 2 : gran);
       if (act.sit && mem.sit.frame !== her) mem.sit.setFrame(her);
     }
+    if (weaveStart !== null && night.house.group.visible) {
+      const beat = Math.floor((clock.t - weaveStart) / N.weaver.beat);
+      const name = weaving[beat % weaving.length];
+      if (weavePose !== night.weaver[name]) {
+        setWeavePose(name);
+        if (name === 'win_beat') {
+          sfx.clack(0.9, -0.15);
+          if (moonBeats !== null && moonBeats < N.weaver.cycles) {
+            const k = ++moonBeats / N.weaver.cycles, [from, to] = DISC.moon;
+            sky.moveDisc(lerp(from[0], to[0], k), lerp(from[1], to[1], k));
+          }
+        }
+      }
+    }
     if (roosterStart !== null) {
-      const frame = (t - roosterStart) % 5 < 0.55 ? 1 : 0;
+      const r = M.rooster, leg = r.distance / r.speed + r.pause;
+      const elapsed = clock.t - roosterStart, facing = Math.floor(elapsed / leg) % 2 ? -1 : 1;
+      const walked = Math.min(r.distance, (elapsed % leg) * r.speed);
+      const x = r.at[0] + (facing > 0 ? walked : r.distance - walked);
+      const frame = walked < r.distance ? Math.floor(walked / r.stride * mem.cock.animData.frames.length) % mem.cock.animData.frames.length : 0;
+      if (mem.cock.flip !== facing) mem.cock.setFlip(facing);
       if (mem.cock.frame !== frame) mem.cock.setFrame(frame);
+      mem.cock.place(x, r.at[1], mem.cock.o.z);
     }
     // 灯亮着的时候光轻轻呼吸
     night.glow[0].material.uniforms.opacity.value = N.lamp.glow.opacity * lampK * (0.92 + 0.08 * Math.sin(t * 2.3));
@@ -297,6 +329,7 @@ export async function runChapter2(ctx, S, { entered = false } = {}) {
   // 镜头退到路口
   await glide(cc, rig, { to: T.watch.pos, yaw: T.watch.yaw, pitch: T.watch.pitch, dur: 1.3 });
   act = null;                                                                  // 她们停在比划的那一下，跟着转走
+  weaveStart = clock.t;
   await turn(cc, 'night');
   // 镜头走到巷口时，小狗已经趴在窗边睡着了
   dog.at(P.window); dog.setOpacity(1); dog.setShadow(false); dog.show(true);
@@ -307,14 +340,9 @@ export async function runChapter2(ctx, S, { entered = false } = {}) {
   await arrive;
   cut.end();
 
-  // ---------- 6 窗前：她在窗里照着旧布数线，等你拍（剧情照片）----------
+  // ---------- 6 窗前：她在窗里匀速织布，等你拍（剧情照片）----------
   Object.assign(G, { cut: false, mode: 'walk', canCamera: true, next: null });
   ctx.onArrive = null;                                                         // 夜里没有要走过去的地方：就在横街上左右走几步
-  const weaver = night.weaver;
-  let pose = weaver[N.weaver.frames[0]];                                       // 窗里现在是哪一张
-  const SH = N.weaver.shuttle, shuttle = night.shuttle;
-  // 换一个样子。数线、揉眼的时候梭子搁在布面上，被她的左手按着；投梭、打纬时梭子在哪由下面那段戏摆
-  const setPose = (name) => { if (pose) pose.setVisible(false); pose = weaver[name]; pose.setOpacity(1); pose.setVisible(true); if (SH.rest[name]) shuttle.put(SH.rest[name], true); };
   const win = night.win, winPts = [night.aim, new THREE.Vector3(win.x0 + 0.2, win.y0 + 0.4, night.aim.z), new THREE.Vector3(win.x1 - 0.2, win.y0 + 0.4, night.aim.z)];
   showCameraHint(night.aim, 0.32);
   onShutter(() => {
@@ -334,7 +362,7 @@ export async function runChapter2(ctx, S, { entered = false } = {}) {
   })();
   await clock.until(() => G.shotNight);
 
-  // ---------- 7 她这才把话说出来；这一夜是快放的。【过场】----------
+  // ---------- 7 夜尽，转回清晨。【过场，可跳过】----------
   tips.clearAll(); clearCameraHint(); onShutter(); G.next = null;
   await clock.until(() => !G.shooting);
   G.cut = true; G.canCamera = false;
@@ -342,31 +370,43 @@ export async function runChapter2(ctx, S, { entered = false } = {}) {
   if (G.mode === 'cam') await lower(ctx);
   G.mode = 'cut';
   await glide(clock, rig, { yaw: yawTo(night.aim.x, night.aim.z), pitch: NIGHT_STATIONS[0].pitch, dur: fast ? 0.1 : 0.7 });
-  let said = null;
-  if (cfg.talk && !fast) {
-    dlg.skipping = false; dlg.skipOk = true; dlg.open(night.head);
-    await dlg.say(LINES[0].text);
-  }
   cut = new Cutscene(ctx); cc = cut.clock;
   if (fast) cut.skip();
-  if (cfg.talk && !fast && !dlg.skipping) { dlg.skipOk = false; said = dlg.say(LINES[1].text, { auto: 6.5 }); }      // 第二句说着，夜已经在走了（这一句没有气泡上的"跳过"，用右上角那个）
-  clock.until(() => { if (cut.skipped && dlg.active) dlg.skip(); return cut.done; });
-  // 投梭、打纬轮着换，越织越快；每次打纬月亮挪一格
-  const cycles = N.weaver.cycles, [m0, m1] = DISC.moon;
-  for (let i = 0; i < cycles; i++) {
-    const beat = lerp(0.34, 0.15, i / (cycles - 1));
-    const p0 = SH.palm.l, p1 = SH.palm.r;
-    setPose('win_throw');
-    shuttle.put(p0);
-    cc.tween(beat * 0.7, (k) => shuttle.put(p0.map((v, j) => lerp(v, p1[j], k))), ease.out);     // 梭子从左手的掌心递进右手
-    await cc.wait(beat);
-    setPose('win_beat'); shuttle.put(SH.fist, true); sfx.clack(0.9, -0.15);                       // 打纬：梭子攥在接住它的右手里
-    const progress = (i + 1) / cycles;
-    sky.moveDisc(lerp(m0[0], m1[0], progress), lerp(m0[1], m1[1], progress));
-    await cc.wait(beat);
+  moonBeats = 0;
+  if (cfg.talk && !cut.skipped) {
+    const pose = night.weaver.win_count;
+    const head = new THREE.Vector3(pose.o.x, pose.o.y + pose.h, pose.o.z);
+    const gaze = new THREE.Vector3();
+    const lookingAtWindow = () => {
+      if (G.mode === 'cam') return false;
+      world.camera.getWorldDirection(gaze);
+      if (gaze.z >= -0.001) return false;
+      const eye = world.camera.position, depth = (night.aim.z - eye.z) / gaze.z;
+      const x = eye.x + gaze.x * depth, y = eye.y + gaze.y * depth;
+      return depth > 0 && x >= win.x0 && x <= win.x1 && y >= win.y0 && y <= win.y1;
+    };
+    const previousSkip = dlg.skipOk;
+    cut.show = 0;                                                             // 有对白时，由气泡右下角提供跳过入口
+    dlg.skipping = false; dlg.skipOk = true;
+    dlg.open(head, null, { centered: true, scale: 0.85, visibleWhen: lookingAtWindow });
+    for (const { text, hold } of NIGHT_LINES) {
+      if (cut.skipped || dlg.skipping) break;
+      dlg.show(text, { passive: false });
+      await cc.untilOr(() => dlg.skipping, hold);
+    }
+    dlg.dismiss();
+    dlg.close();
+    dlg.skipping = false; dlg.skipOk = previousSkip;
+    cut.show = 1;
   }
-  // 织完，她抬起头揉眼，小狗醒来跑回路口
-  setPose('win_rub');
+  await cc.until(() => cut.skipped || moonBeats >= N.weaver.cycles);
+  sky.moveDisc(...DISC.moon[1]);
+  moonBeats = null;
+  weaveStart = null;
+  setWeavePose('win_rub');
+  await cc.wait(N.weaver.rubHold);
+  await cc.wait(N.weaver.crowLead);
+
   const back = (async () => {
     dog.play('lie', { frames: [6, 5, 4, 3, 2, 1, 0], fps: 12, loop: false });
     await cc.wait(0.6);
@@ -378,24 +418,30 @@ export async function runChapter2(ctx, S, { entered = false } = {}) {
   })();
   cc.tween(0.9, (k) => setLate(1 - k), ease.in);                                // 镜头往后退的时候，巷子里的纵深、跟前的大叶先收掉（退远了它们是孤零零的几片）
   await glide(cc, rig, { to: T.watch.pos, yaw: T.backYaw, pitch: T.watch.pitch, dur: 1.2 });
-  if (said) await said;
-  dlg.close(); dlg.skipOk = true; dlg.skipping = false;
   await back;
 
-  // 转盘再转半圈，回到白天：颜色也回来了。清早的田边只有她和鸡——她把织好的第一块布搭上棚边的竹竿，屋脊上的鸡开始打鸣；
+  // 转盘再转半圈，回到白天：颜色也回来了。清早的田边只有她和鸡——她把织好的第一块布搭上棚边的竹竿，屋脊上的鸡来回走；
   // 阿婆不在（用户 2026-11-22），棚下是空凳子和那几捆草药
   tt.prepare(mem.sit, false); tt.prepare(mem.hoe, false); tt.prepare(mem.granny, false);
   for (const c of [mem.stool, mem.herbs]) { c.setOpacity(1); tt.prepare(c, true); }
-  if (mem.hang) { mem.hang.setOpacity(1); tt.prepare(mem.hang, true); }
-  S.rack.colour.setOpacity(1); tt.prepare(S.rack.colour, true);
+  const fabric = S.rack.colour;
+  mem.hang.setFrame(0);
+  mem.hang.setOpacity(1); tt.prepare(mem.hang, true);
+  tt.prepare(fabric, false);
   tt.prepare(mem.cock, true);
   await turn(cc, 'day');
   roosterStart = clock.t;
-  sfx.crow(0.14);
-  await cc.wait(1.4);
+  // 前五帧是拿布、提手、抖开、展布、搭竿。松手时从同一帧切出布，之后只淡出人。
+  const holds = [0.38, 0.28, 0.30, 0.35, 0.48];
+  for (const [frame, hold] of holds.entries()) {
+    mem.hang.setFrame(frame);
+    await cc.wait(hold);
+  }
+  mem.hang.setFrame(5);
+  fabric.setOpacity(1); fabric.setVisible(true);
 
-  // ---------- 8 颜色回来：她淡去；竹竿上那块布亮着颜色 ----------
-  if (mem.hang) fadeCard(cc, mem.hang, 0, 1.6);
+  // ---------- 8 颜色回来：她松开手淡去；同一块布留在竹竿上 ----------
+  fadeCard(cc, mem.hang, 0, 1.6);
   await cc.wait(1.7);
   tod.z = 0; lampK = 0;
   S.rack.colour.mat.uniforms.uSway.value = 0.03;                               // 那块布被风掀起一个角

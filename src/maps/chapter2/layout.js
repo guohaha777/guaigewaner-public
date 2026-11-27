@@ -150,7 +150,7 @@ export const STANDING = [
   { id: 'herb_hang_3', tex: 'herb_hang', on: 'hut_front', pos: [4.5, HUT.z], wm: 0.24, lift: HUT.eave - 0.48, sway: 0.004, shadow: false },
 
   // ================= 屋左前方：竹竿晾架（上面搭的布在 index.js 里摆：灰的、彩的各一张，叠在一起）=================
-  { id: 'dry_rack', tex: 'dry_rack', pos: [-2.7, -7.3], wm: 1.75, shadowK: 0.6 },
+  { id: 'dry_rack', tex: 'dry_rack', pos: [-2.7, -7.3], wm: 1.60, shadowK: 0.6 },
 
   // ================= 泥坪边上的草、路口 =================
   { id: 'pond_reeds', tex: 'reeds', pos: [-7.6, -10.6], wm: 1.6, flip: true, sway: 0.012, shadow: false },
@@ -283,14 +283,19 @@ export const MEMORY = {
   // 黑衣阿婆（4 帧：举起草药、摔在簸箕上、抬头、拿草茎比划）：x 是一格的中线（簸箕在她左边）
   granny: { x: 1.75, z: BAY.z + 0.01, hm: 1.28, head: [1.85, 1.08] },
   beat: 1.5,                                      // 棚下那段戏一拍几秒（喝水 → 问 → 阿婆抬头 → 阿婆比划 → 她照着比划 → 再来）
-  // 第一块布搭上竹竿：挂在晾架的横竿上（竿离地 1.6 米）
-  rack: { x: -2.7, top: 1.6, wm: 0.5 },
-  // 她踮着脚把布搭上去的那一张（朝左，站在布的右边）：dx 离布的中线多远，hm 从脚尖到指尖多高（米）
-  hang: { dx: 0.62, hm: 1.86 },
-  // 天亮转回来的那一刻：田棚的屋脊上站着打鸣的那只鸡（只有她和鸡，阿婆不在）。at 脚落在哪 [x, 离地多高] · wm 多大
-  rooster: { at: [0.8, 4.07], wm: 0.55 },                           // 脚略压住瓦脊，转盘侧过来时也贴着屋顶
+  // 晾架贴图上，横杆上沿在第 74 行。松手原画里，鞋底到布顶为 382 px；
+  // 布从竿后折到竿前，顶端约 8 px 的弧面跨在杆上。
+  rack: { x: -2.7, railTopUV: 74 / 640, foldPx: 8, reachPx: 382, clothWidthPx: 210 },
+  hang: { footOffsetPx: 208, frameHeightPx: 500 },
+  // 屋脊上的起点和巡走距离（米），stride 是六帧走完一轮的路程。
+  rooster: { at: [0.10, 4.07], wm: 0.60, distance: 1.55, speed: 0.33, stride: 0.34, pause: 0.65 },
   look: { pitch: -0.03 },                         // 过场里镜头的俯仰
 };
+
+export function hangPixelScale(rackBaseY, rackHeight) {
+  const { railTopUV, reachPx, foldPx } = MEMORY.rack;
+  return (rackBaseY + rackHeight * (1 - railTopUV)) / (reachPx - foldPx);
+}
 
 // ---- 晚上：她家在村巷里（转盘的背面）。照总图搭：每件在总图画布上的位置记在素材包里（manifest 的 rect），这里只写每件有多远 ----
 // foot 是"它的脚落在总图的哪一行"（越靠下越近；不写就是这张图的下沿）。深度 = f × 1.6 /（foot − 地平线）。
@@ -356,13 +361,8 @@ export const NIGHT = {
   // 屋里的后墙（灯光画在墙上）：behind 在墙后面几米 · crop 用图的哪一块 · rect 从总图的站位看它盖住哪里（比窗洞大一圈：走到两边也不露底）
   room: { behind: 0.7, crop: [0.18, 0, 0.82, 1], rect: [760, 760, 1440, 1480] },
   // 窗里织布（分层，同一块 1080 × 1740 的画布）：织机一层不动，人一层换图，最前面的横梁和垂布压在人的腿上
-  // rect：整块画布放在总图的哪里（她的头在窗洞左侧偏上，织机占满右边）· frames：数线（停住等你拍）→ 投梭 / 打纬轮着换 → 抬头揉眼
-  weaver: { behind: 0.18, rect: [885, 812, 1317, 1508], frames: ['win_count', 'win_throw', 'win_beat', 'win_rub'], cycles: 9,
-    // 梭子一直在她手上（织布画布上的位置 [横, 纵, 斜多少弧度]，w 多长）：
-    //   rest 数线、揉眼时搁在布面上她的左手边 · palm 投梭那一下从左手的掌心递到右手的掌心（左手在窗台的线团篮后面，看得见的是它飞出来、落进右手）
-    //   fist 打纬时横攥在接住它的右手里
-    shuttle: { w: 170, rest: { win_count: [565, 1068, 0.04], win_rub: [545, 1074, 0.03] },
-      palm: { l: [338, 1070, 0.12], r: [622, 1008, 0.22] }, fist: [620, 936, -0.55] } },
+  // rect：整块画布放在总图的哪里（她的头在窗洞左侧偏上，织机占满右边）· frames：理线、投梭、打纬匀速循环，收尾时揉眼
+  weaver: { behind: 0.18, rect: [885, 854, 1317, 1550], frames: ['win_count', 'win_throw', 'win_beat', 'win_rub'], beat: 0.30, cycles: 5, rubHold: 0.35, crowLead: 0.8 },
   // 窗里吊着的灯：rect 整盏灯在总图的哪里（灯绳在窗洞上沿以上，被墙挡住）。reach 光照多远（米）
   lamp: { behind: 0.1, rect: [984, 604, 1116, 1017], reach: 3.6, glow: { w: 4.2, h: 3.2, opacity: 0.14, floor: 0.1 } },
   // 窗台上（贴在墙的外面）
@@ -371,7 +371,6 @@ export const NIGHT = {
   dog: { u: 1290, out: 0.19, stepOut: 0.95 },                     // 窗台右侧睡觉，醒了跳到窗前石板上
   hoe: { u: 830, wm: 0.6 },                                       // 锄头靠在门和窗之间的墙上
   aim: [0.5, 0.5],                                                // 对焦框锁窗洞的哪里 [从左往右, 从下往上]
-  head: [0.24, 0.9],                                              // 她说话的气泡浮在窗洞的哪里
   // 草木脚下的一片土（压在石板上；夜里才有）：of 哪一件的脚下 · r [横, 纵] 半径（米）
   soil: [{ of: 'n_front_leaf', r: [0.85, 0.5] }, { of: 'n_hut_leaves', r: [1.3, 0.5] }, { of: 'n_hut_leaf', r: [0.9, 0.45] }],
   // 天上的 15 朵云：各飘各的。dist 贴在多远的天上（米）· speed 一秒飘多少（天那张图的像素）[最慢, 最快]

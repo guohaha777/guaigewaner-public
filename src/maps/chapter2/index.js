@@ -18,7 +18,7 @@ import { Greyout } from '../../features/greyout.js';
 import { buildMeadow, buildPond, buildStreet, yardEdgeTexture, soilTexture } from './ground.js';
 import { buildLens } from './lens.js';
 import { PAINTING, SKY, DISC, BAY, STANDING, GATE, PATCHES, TURN_PATCHES, MEADOW, POND, YARD_EDGE, PLOT_EDGE, PAVE, TURN, HILLS, ATMOS, STATIONS, ENTRY, LOOK, WALK, NIGHT_WALK,
-  DOG, MEMORY, NIGHT, NIGHT_STANDING, NIGHT_VIEW, TURN_FOG, LENS, YARD, PLOT } from './layout.js';
+  DOG, MEMORY, hangPixelScale, NIGHT, NIGHT_STANDING, NIGHT_VIEW, TURN_FOG, LENS, YARD, PLOT } from './layout.js';
 import { STORY_SLOTS } from './story.js';
 import { runChapter2 } from './flow.js';
 import { enterChapter2 } from './enter.js';
@@ -51,10 +51,9 @@ function addWheel(world) {
 }
 
 // 白天回忆里才有的东西：先摆好、藏着。写了 keep 的在四周褪色以后还留着自己的颜色（她、阿婆、锄头）
-function addMemory(world, manifest) {
+function addMemory(world, manifest, hangScale) {
   const M = MEMORY, hidden = (c) => { c.setVisible(false); return c; };
   const still = { actor: true, keep: true, sink: 0 };
-  const ratio = (tex) => manifest[tex].h / manifest[tex].w;
   const figure = (id, tex, at, hm, more = {}) => { const A = manifest[tex].anim; return hidden(world.addCard(id, tex, { ...still, x: at[0], y: 0, z: at[2], anim: A, animM: hm / A.fh, shadowK: 0.6, ...more })); };
   // 她：在菜畦里锄地的 2 帧、扛着锄头走过来的 4 帧、把锄头靠下的一张、坐在棚下的 3 帧
   const hoeing = figure('her_hoe', 'hong_hoe', M.hoeing.at, M.hoeing.hm);
@@ -64,10 +63,10 @@ function addMemory(world, manifest) {
   const sit = figure('her_sit', 'hong_sit', [M.sit.x, 0, M.sit.z], M.sit.hm, { shadowK: 0.4 });
   // 黑衣阿婆：坐在棚下整理草药
   const granny = figure('granny', 'granny', [M.granny.x, 0, M.granny.z], M.granny.hm, { shadowK: 0.4 });
-  // 她把布搭上竹竿的那一张：站在晾架跟前（包里有这张图才摆）
+  // 挂布六帧按鞋底定位，人站在竹竿和布的前面。
   const rackZ = world.cards.dry_rack.o.z;
-  const herHang = manifest.hong_hang ? hidden(world.addCard('her_hang', 'hong_hang', { ...still, x: M.rack.x + M.hang.dx, y: 0, z: rackZ + 0.03, w: M.hang.hm / ratio('hong_hang'), shadowK: 0.6 })) : null;
-  // 天亮时站在田棚屋脊上打鸣的那只鸡：贴在屋顶那张卡上
+  const herHang = figure('her_hang', 'hong_hang', [world.cards.dry_rack.o.x + M.hang.footOffsetPx * hangScale, 0, rackZ + 0.09], M.hang.frameHeightPx * hangScale);
+  // 公鸡附在田棚前层，天亮转回来以后才沿瓦脊走。
   const RA = manifest.rooster.anim, hut = world.cards.hut_front.o;
   const cock = hidden(world.addAttached('day_rooster', 'rooster', { ...still, x: M.rooster.at[0], y: M.rooster.at[1], z: hut.z, anim: RA, animM: M.rooster.wm / RA.fw, shadow: false }, 'hut_front', { direct: true }));
   return { hoeing, walk, lean, hoe, sit, granny, cock, hang: herHang, stool: world.cards.bay_stool, herbs: world.cards.bay_herbs };
@@ -130,26 +129,12 @@ function addNight(world, manifest) {
   // 屋里的后墙（灯光画在墙上）
   const room = inner('lane_room', 'lane_room', N.room.behind, N.room.rect, { crop: N.room.crop });
   // 窗里织布：整块织布画布（1080 × 1740）放在总图的 W.rect 上；每一层在这块画布上各有各的矩形。
-  // 从里到外：织机 → 她（四张换着显）→ 梭子 → 最前面的横梁和垂下来的布（压在她的腿上）
+  // 从里到外：织机 → 持梭的她（四张换着显） → 最前面的横梁和垂下来的布（压在她的腿上）
   const W = N.weaver, wk = (W.rect[2] - W.rect[0]) / 1080;
   const onLoom = ([a, b, c, d]) => [W.rect[0] + a * wk, W.rect[1] + b * wk, W.rect[0] + c * wk, W.rect[1] + d * wk];
   const loom = inner('win_loom', 'win_loom', W.behind + 0.06, onLoom(manifest.win_loom.rect));
   const weaver = {};
   for (const tex of W.frames) weaver[tex] = hidden(inner(tex, tex, W.behind + 0.04, onLoom(manifest[tex].rect)));
-  // 梭子是两张叠着的卡：一张在她前面（托在掌心、递在半空），一张在她后面（攥在手里、被手按着——手盖住它一截）。同一时刻只显一张
-  const sh = W.shuttle, shH = sh.w * ratio('win_shuttle'), shRect = ([x, y]) => onLoom([x - sh.w / 2, y - shH / 2, x + sh.w / 2, y + shH / 2]);
-  const shLayer = (id, behind, at) => { const c = inner(id, 'win_shuttle', behind, shRect(at)); c.mesh.rotation.z = at[2] || 0; return { c, d: dHome + behind }; };
-  const shFront = shLayer('win_shuttle', W.behind + 0.02, sh.palm.l), shHeld = shLayer('win_shuttle_held', W.behind + 0.05, sh.rest[W.frames[0]]);
-  shFront.c.setVisible(false);
-  const shuttle = {
-    cards: [shFront.c, shHeld.c],
-    // 摆到织布画布的 [横, 纵, 斜]。held：攥在手里 / 被手按着
-    put(at, held = false) {
-      const on = held ? shHeld : shFront, off = held ? shFront : shHeld, p = M.place(shRect(at), on.d);
-      on.c.place(p.x, p.y, on.c.group.position.z); on.c.mesh.rotation.z = at[2] || 0;
-      on.c.setVisible(true); off.c.setVisible(false);
-    },
-  };
   const loomFront = inner('win_loom_front', 'win_loom_front', W.behind, onLoom(manifest.win_loom_front.rect));
   // 吊着的灯：只有灯罩露在窗洞里；外面一团暖光（加色，转过来以后才亮——墙上的光已经画在图里，这一团只是让它轻轻呼吸）
   const L = N.lamp, lamp = inner('win_lamp', 'lamp_on', L.behind, L.rect);
@@ -172,10 +157,9 @@ function addNight(world, manifest) {
     box: [win.x0 - FF.box[0], FF.box[2], zHome + FF.box[4], win.x1 + FF.box[1], FF.box[3], zHome + FF.box[5]] } }).motePoints;
   fireflies.visible = false;
   const props = [room, loom, loomFront, lamp, basket, bowl, hoe];
-  return { scenery, far, late, fireflies, props, house: home, win, weaver, shuttle, lamp, bulb, glow, bowl, hoe,
+  return { scenery, far, late, fireflies, props, house: home, win, weaver, lamp, bulb, glow, bowl, hoe,
     dogAt, dogStep,
     aim: new THREE.Vector3(win.x0 + win.w * N.aim[0], win.y0 + win.h * N.aim[1], zHome),
-    head: new THREE.Vector3(win.x0 + win.w * N.head[0], win.y0 + win.h * N.head[1], zHome),
   };
 }
 
@@ -247,10 +231,14 @@ function addTurnFog(world) {
 
 // 竹竿上的布：刚来的时候竿子是空的；她织好的第一块布在章末才搭上去（先摆好藏着）
 function addRackCloth(world, manifest) {
-  const R = MEMORY.rack, h = R.wm * manifest.first_cloth.h / manifest.first_cloth.w;
-  const colour = world.addStanding({ id: 'rack_cloth', tex: 'first_cloth', on: 'dry_rack', pos: [R.x, 0], wm: R.wm, lift: R.top - h, shadow: false, sway: 0.004, keep: true, actor: true });
+  const R = MEMORY.rack, stand = world.cards.dry_rack;
+  const hangScale = hangPixelScale(stand.group.position.y, stand.mesh.scale.y);
+  const width = R.clothWidthPx * hangScale;
+  const height = width * manifest.first_cloth.h / manifest.first_cloth.w;
+  const colour = world.addStanding({ id: 'rack_cloth', tex: 'first_cloth', on: 'dry_rack', pos: [stand.o.x, 0], wm: width, lift: R.reachPx * hangScale - height, sink: 0, shadow: false, sway: 0, keep: true, actor: true });
+  colour.mat.defines.PIN_SWAY_TOP = 1;
   colour.setVisible(false);
-  return { colour };
+  return { colour, hangScale };
 }
 
 // 进场时挡在面前的那排甘蔗：两扇，各绕外侧的边朝里折开（像两扇纸门）。平时藏着
@@ -278,7 +266,7 @@ function addGate(world) {
 // 地上的泥坪、菜畦、盘里那段土路跟着转；夜里的小径和横街是背面的地
 function addTurntable(world, mem, rack, night, nightFloor) {
   const tt = new Turntable(world, TURN.at), [px, pz] = TURN.at;
-  const off = /^(karst|gate|ridge|cane|dog)/, nightCards = new Set([...night.scenery, ...night.far, ...night.props, ...Object.values(night.weaver), ...night.shuttle.cards]);
+  const off = /^(karst|gate|ridge|cane|dog)/, nightCards = new Set([...night.scenery, ...night.far, ...night.props, ...Object.values(night.weaver)]);
   for (const c of world.list) {
     if (nightCards.has(c) || off.test(c.id)) continue;
     const base = c.host || c;
@@ -286,7 +274,6 @@ function addTurntable(world, mem, rack, night, nightFloor) {
   }
   for (const c of [...night.scenery, ...night.props]) tt.add(1, c, true);
   for (const [tex, c] of Object.entries(night.weaver)) tt.add(1, c, tex === NIGHT.weaver.frames[0]);      // 转过来时她在数线
-  tt.add(1, night.shuttle.cards[0], false); tt.add(1, night.shuttle.cards[1], true);                       // 转过来时梭子搁在布面上，她的左手按着
   for (const id of TURN_PATCHES) tt.addPatch(world.patches[id].mesh);
   for (const m of nightFloor) tt.addPatch(m, 1);
   tt.set(0);
@@ -328,7 +315,7 @@ function build(world, manifest) {
     nightRamp: null,                                                    // 深夜那张是画好的星空，不重新上色
     disc: { sun: 'sun_disc', moon: 'moon_disc', at: DISC.sun, size: DISC.size, moonSize: DISC.moonSize }, onWater: (c) => pond.uniforms.skyCol.value.copy(c) });
 
-  const mem = addMemory(world, manifest), rack = addRackCloth(world, manifest), night = addNight(world, manifest);
+  const rack = addRackCloth(world, manifest), mem = addMemory(world, manifest, rack.hangScale), night = addNight(world, manifest);
   const nightSky = addNightSky(world, manifest), nightMist = addNightMist(world);
   const street = buildStreet(world, 'street', 'n_ground', manifest.n_ground.rect, NIGHT_VIEW);      // 夜里的小径和横街：照总图的透视投在地上
   // 夜里草木脚下的土：压在石板上，跟着夜里那一面转

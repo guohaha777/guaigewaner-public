@@ -29,8 +29,10 @@ export class Dialogue {
   tap() { this.th.tapped = true; }
   skip() { this.skipping = true; this.th.tapped = true; this.sfx.paper(0.05); }
   skipHit(x, y) { return this.skipBtn.a > 0.3 && this.skipBtn.hit(x, y, 10); }
-  open(anchor, topY = null) { this.anchor = anchor; this.topY = topY; }
-  close() { this.anchor = null; this.topY = null; }
+  open(anchor, topY = null, presentation = null) {
+    this.anchor = anchor; this.topY = topY; this.presentation = presentation;
+  }
+  close() { this.anchor = this.topY = this.presentation = null; }
   dismiss() {
     this.th.has = false;
     this.bubble.a = this.tail.a = this.skipBtn.a = 0;
@@ -42,13 +44,25 @@ export class Dialogue {
     this.bubble.setCanvas(c.canvas, c.w, c.h); this.m = c.m;
   }
 
-  // 一句话：字一个个显出来；路过听见的对话用 passive，保留走动和点击。
-  async say(text, { auto = 0, silent = false, passive = false } = {}) {
-    if (this.skipping) return;
-    const th = this.th, maxW = Math.min(this.layer.vp.ui.w - 110, 300);
+  setText(text) {
+    const maxW = Math.min(this.layer.vp.ui.w - 110, 300);
     const wr = art.wrapText(text, maxW);
     const n = [...text].length;
     this.cur = { lines: wr.lines, w: Math.max(96, wr.width + art.BUBBLE.pad * 2), seed: n + text.charCodeAt(0) };
+    return n;
+  }
+
+  // 按过场已有的节拍显示完整对白，由调用方收起气泡。
+  show(text, { passive = true } = {}) {
+    this.raster(this.setText(text), false);
+    this.passive = passive;
+    Object.assign(this.th, { has: true, pop: 1, exit: 0, tapped: false, typing: false });
+  }
+
+  // 一句话：字一个个显出来；路过听见的对话用 passive，保留走动和点击。
+  async say(text, { auto = 0, silent = false, passive = false } = {}) {
+    if (this.skipping) return;
+    const th = this.th, n = this.setText(text);
     this.raster(0, false);
     this.passive = passive;
     th.has = true; th.pop = 0; th.exit = 0; th.tapped = false;
@@ -74,26 +88,30 @@ export class Dialogue {
 
   // 每帧：气泡浮在最高那颗头的上方（贴着屏幕边缘时往里收），小尖角指向说话人
   update() {
-    const th = this.th;
-    if (!th.has) { this.bubble.a = 0; this.tail.a = 0; this.skipBtn.a = 0; return; }
+    const th = this.th, { centered = false, scale = 1, visibleWhen } = this.presentation || {};
+    if (!th.has || (visibleWhen && !visibleWhen())) { this.bubble.a = 0; this.tail.a = 0; this.skipBtn.a = 0; return; }
     const { W, H } = this.layer.vp, ui = this.layer.vp.ui, bs = this.bubble, m = this.m;
     let p = { x: ui.cx, y: H * 0.4, front: true };
     if (this.anchor) p = this.world.toScreen(this.anchor);
     const hx = clamp(p.front ? p.x : ui.cx, 0, W), hy = clamp(p.front ? p.y : H * 0.4, SAFE_TOP, H * 0.7);
-    const sc = lerp(0.86, 1, th.pop), bw = bs.w - m * 2, bh = bs.h - m * 2;
+    const sc = lerp(0.86, 1, th.pop) * scale, bw = bs.w - m * 2, bh = bs.h - m * 2;
     const left = ui.cx - ui.w / 2 + 12, right = ui.cx + ui.w / 2 - 12;
-    const cx = clamp(hx, left + bw / 2, right - bw / 2);
+    const cx = centered ? ui.cx : clamp(hx, left + bw / 2, right - bw / 2);
     const high = this.topY ? Math.min(hy, this.topY()) : hy;                  // 所有人里最高的头
+    const sk = this.skipBtn;
+    const skipHeight = sk.h * sc;
     let bottom = high - GAP;
     if (bottom - bh < SAFE_TOP) bottom = SAFE_TOP + bh;                      // 头顶太靠上：气泡往下压，不顶出屏幕
+    if (centered) bottom = Math.min(H / 2 + bh * sc / 2, p.y - GAP - (this.skipOk ? skipHeight + 3 : 0));
     const a = smooth(0, 0.35, th.pop) * (1 - smooth(0.3, 1, th.exit));
     bs.s = sc; bs.x = cx; bs.y = bottom - (bh * sc) / 2; bs.a = a;
     const tl = this.tail;
-    tl.s = sc; tl.r = 0; tl.x = clamp(hx, cx - bw / 2 + 24, cx + bw / 2 - 24 - (this.skipOk ? this.skipBtn.w : 0));
+    const tailWidth = centered ? bw * sc : bw;
+    tl.s = sc; tl.r = 0; tl.x = clamp(hx, cx - tailWidth / 2 + 24, cx + tailWidth / 2 - 24 - (this.skipOk ? this.skipBtn.w : 0));
     tl.y = bottom + 6 * sc; tl.a = bottom <= hy - 8 ? a : 0;                  // （有"跳过"时，上面的尖角让开右下角）
     // "跳过"：紧贴气泡下沿的右侧（尖角让开它）；高度小于气泡和头顶之间的空隙（GAP），不压人
-    const sk = this.skipBtn, sw = sk.w;
-    sk.s = sc; sk.x = cx + bw / 2 - sw / 2;
-    sk.y = bottom + 3 + sk.h / 2; sk.a = this.skipOk ? a * 0.95 : 0;          // 永远在气泡右下角
+    sk.s = sc; sk.x = centered ? cx + (bw - sk.w) * sc / 2 : cx + bw / 2 - sk.w / 2;
+    sk.y = bottom + 3 + (centered ? skipHeight : sk.h) / 2;
+    sk.a = this.skipOk ? a * 0.95 : 0;                                      // 永远在气泡右下角
   }
 }

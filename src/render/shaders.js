@@ -74,7 +74,12 @@ uniform float uTime; uniform float uSway; uniform float uPhase; uniform vec4 uvR
 varying vec2 vUv; varying vec2 vTex; varying vec3 vW;
 void main(){
   vUv = uv; vTex = uvRect.xy + uv * uvRect.zw;                       // vUv 是这张卡自己的 0..1；vTex 是在贴图里取哪一块（图集里的一帧）
-  vec3 p = position; float k = uv.y * uv.y;
+  vec3 p = position;
+  #ifdef PIN_SWAY_TOP
+    float k = (1.0 - uv.y) * (1.0 - uv.y);
+  #else
+    float k = uv.y * uv.y;
+  #endif
   p.x += (sin(uTime * 1.25 + uPhase + uv.y * 2.0) + 0.35 * sin(uTime * 2.7 + uPhase * 1.7)) * uSway * k;
   vec4 w = modelMatrix * vec4(p, 1.0); vW = w.xyz;
   gl_Position = projectionMatrix * viewMatrix * w;
