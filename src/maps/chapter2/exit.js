@@ -1,8 +1,17 @@
 // 竹竿上的红锦是《田边》的出口。等玩家点布时，走动、逗狗、拍照照常。
 import { HINTS, THREAD } from './content.js';
-import { enterDoorway } from '../chapter3/enter.js';
+import { enterDoorway, loadDoorwayArt } from '../chapter3/enter.js';
 
 export async function leaveField(ctx, scene) {
+  const art = loadDoorwayArt(ctx.platform).catch(error => {
+    console.warn('门帘素材加载失败，将直接进入门口', error);
+    return null;
+  });
+  await waitForCloth(ctx, scene);
+  return { via: async (ctx, chapter) => enterDoorway(ctx, chapter, await art) };
+}
+
+export async function waitForCloth(ctx, scene) {
   const { world, hud, clock, state } = ctx;
   const cloth = scene.rack.colour, anchor = cloth.group.position.clone();
   anchor.y += cloth.sink + cloth.h / 2;
@@ -28,5 +37,4 @@ export async function leaveField(ctx, scene) {
   hud.camera.lcdHint = 0;
   scene.focusTargets = null;
   hud.camera.targets = [];
-  return { via: enterDoorway };
 }
