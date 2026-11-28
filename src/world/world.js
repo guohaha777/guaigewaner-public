@@ -13,6 +13,7 @@ import { Rig } from './rig.js';
 import { platform } from '../platform/index.js';
 
 const _v = new THREE.Vector3();
+const focusRay = new THREE.Raycaster();
 
 // 每张贴图缩成 40×40 的透明度表：判断一条视线是不是真的打在东西上（不是打在透明的空处）
 const masks = new WeakMap();
@@ -26,6 +27,11 @@ function maskOf(img) {
     masks.set(img, m);
   }
   return m;
+}
+
+function opaqueAt(card, u, v) {
+  const mask = maskOf(card.mat.uniforms.map.value.image);
+  return mask[Math.min(39, Math.floor((1 - v) * 40)) * 40 + Math.min(39, Math.floor(u * 40))] > 50;
 }
 
 export class World {
@@ -227,16 +233,24 @@ export class World {
     let best = 150;
     if (dir.y < -1e-4) best = Math.min(best, -o.y / dir.y);
     if (Math.abs(dir.z) > 1e-4) {
+      focusRay.set(o, dir);
       for (const c of this.list) {
         if (!c.group.visible || c.rise < 0.9) continue;
+        if (c.o.footprint || c.o.surface) {
+          c.mesh.updateWorldMatrix(true, false);
+          focusRay.far = best;
+          for (const hit of focusRay.intersectObject(c.mesh, true)) {
+            if (hit.distance > 0.3 && opaqueAt(c, hit.uv.x, hit.uv.y)) { best = hit.distance; break; }
+          }
+          continue;
+        }
         const g = c.group.position, t = (g.z - o.z) / dir.z;
         if (t <= 0.3 || t >= best) continue;
         let lx = (o.x + dir.x * t - g.x) / c.w, ly = (o.y + dir.y * t - (g.y + c.sink)) / c.h;
         if (lx < -0.5 || lx > 0.5 || ly < 0 || ly > 1) continue;
         if (c.flip < 0) lx = -lx;
         if (c.animData) { best = t; continue; }                         // 图集动画（小狗）：按外框算
-        const m = maskOf(c.mat.uniforms.map.value.image);
-        if (m[Math.min(39, Math.floor((1 - ly) * 40)) * 40 + Math.min(39, Math.floor((lx + 0.5) * 40))] > 50) best = t;
+        if (opaqueAt(c, lx + 0.5, ly)) best = t;
       }
     }
     return best >= 149 ? null : Math.max(0.8, best);

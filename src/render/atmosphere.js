@@ -4,7 +4,7 @@
 //   mist:  [中心x, 中心z, 清楚的半径, 全雾的半径]   画外慢慢化进雾里（着色器里算，见 shaders.js 的 FOG）
 //   lowFog: [从几米开始, 到几米最浓, 最浓多少]       贴地的雾（不写是 [15, 64, 0.9]）
 //   air:   [从几米开始, 到几米最浓, 最浓多少]        远处的空气：越远越淡、越虚（不写是 [16, 150, 0.7]）。窄而深的巷子把它提前，纵深才分得出层
-//   bands: [{ z, y, w, h, opacity, speed }]          一条条横着飘的雾，隔在村子和远山之间
+//   bands: [{ x, z, y, w, h, opacity, speed, color, softBase }]   横着飘的雾，softBase 让下沿也化开
 //   rays:  [{ x, y, z, w, h, opacity, flip }]         斜射的光束（加色）
 //          tex: 'ray'（默认，斜的光束）| 'dapple'（一片叶影里漏下的光斑）| 'spark'（一点闪光）| 'glow'（一团柔光）
 //          lie: true 平躺在地上（地上的光斑）· ry 绕竖轴转（弧度，贴在侧墙上的光）· speed 起伏快慢 · color
@@ -43,8 +43,11 @@ export function buildAtmosphere(scene, A) {
   (A.bands || []).forEach((b, i) => {
     const tex = makeTexture(mistTexture(31 + i * 7)); tex.wrapS = THREE.RepeatWrapping;
     const m = new THREE.Mesh(UNIT, shader(MIST_FS, {
-      map: { value: tex }, opacity: { value: b.opacity ?? 0.6 }, uTime: SHARED.uTime, speed: { value: b.speed ?? 0.004 }, rep: { value: b.rep ?? Math.max(1, b.w / (b.h * 5)) }, fogCol: SHARED.fogCol,
+      map: { value: tex }, opacity: { value: b.opacity ?? 0.6 }, uTime: SHARED.uTime, speed: { value: b.speed ?? 0.004 },
+      rep: { value: b.rep ?? Math.max(1, b.w / (b.h * 5)) },
+      fogCol: b.color ? { value: new THREE.Color(b.color) } : SHARED.fogCol,
     }));
+    if (b.softBase) m.material.defines.SOFT_MIST_BASE = 1;
     m.scale.set(b.w, b.h, 1); m.position.set(b.x || 0, b.y || 0, b.z);
     m.renderOrder = orderOf(b.z) + 1.5; m.frustumCulled = false; scene.add(m);
     out.bands.push(m);

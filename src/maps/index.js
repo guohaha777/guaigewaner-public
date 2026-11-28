@@ -3,13 +3,14 @@
 import { map as prologue } from './prologue/index.js';
 import { map as chapter1 } from './chapter1/index.js';
 import { map as chapter2 } from './chapter2/index.js';
+import { map as chapter3 } from './chapter3/index.js';
 
-const MAPS = { prologue, chapter1, chapter2 };
+const MAPS = { prologue, chapter1, chapter2, chapter3 };
 const CHAPTERS = [
   prologue,
   chapter1,
   chapter2,
-  { id: 'chapter3', title: '叁 · 门口' },
+  chapter3,
   { id: 'chapter4', title: '肆 · 最远的那一家' },
   { id: 'chapter5', title: '伍 · 合作社' },
   { id: 'epilogue', title: '尾声 · 村口' },
@@ -20,8 +21,9 @@ export const SEQUENCE = CHAPTERS.filter(({ id }) => MAPS[id]).map(({ id }) => id
 
 export function chapterEntries(progress) {
   return CHAPTERS.map(({ id, title }, i) => {
-    const playable = MAPS[id] && (i === 0 || progress.isDone(id) || progress.isDone(CHAPTERS[i - 1].id));
-    const status = playable ? '' : (MAPS[id] ? '待解锁' : '未开放');
+    const released = MAPS[id];
+    const playable = released && (i === 0 || progress.isDone(id) || progress.isDone(CHAPTERS[i - 1].id));
+    const status = playable ? '' : (released ? '待解锁' : '未开放');
     return { id, title, status };
   });
 }

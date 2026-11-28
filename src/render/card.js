@@ -29,6 +29,7 @@ export class Card {
    * o: x,y,z 脚的位置 · w 宽（米）· flip 左右翻 · tint/shade/lit/ao/fog 明暗 · sway 草木摆幅
    *    shadow 是否投影 · core 纸芯厚度 · order 手动层次 · live 活物（有弹簧）· sink 脚下沉多少
    *    crop [左, 上, 右, 下]（0..1）只用图的一部分（比如一长排房子只要近的那一段）
+   *    footprint：沿纹理从左到右采样的墙脚 [x, z]，相对卡中心的米数；各列绕自己的脚同步翻起。
    */
   constructor(world, id, tex, o) {
     this.world = world; this.id = id; this.o = o;
@@ -41,7 +42,11 @@ export class Card {
     this.sink = o.sink ?? 0.03;                         // 脚略微埋进地里，盖住接缝
     this.group.position.set(o.x, (o.y || 0) - this.sink, o.z);
     this.mat = cardMaterial(tex, { phase: (o.x * 1.7 + o.z * 0.9) % 6.28, ...o });
-    this.mesh = new THREE.Mesh(UNIT, this.mat);
+    const geo = o.surface || (o.footprint
+      ? new THREE.PlaneGeometry(1, 1, o.footprint.length - 1, 1).translate(0, 0.5, 0)
+      : UNIT);
+    if (o.surface) this.surfaceRest = geo.attributes.position.array.slice();
+    this.mesh = new THREE.Mesh(geo, this.mat);
     this.flip = o.flip ? -1 : 1;
     this.mesh.scale.set(this.w * this.flip, this.h + this.sink, 1);
     this.mesh.renderOrder = o.order ?? orderOf(o.z);
@@ -87,11 +92,14 @@ export class Card {
   }
 
   makeShadow(tex) {
-    const g = new THREE.BufferGeometry();
-    g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(12), 3));
-    const u0 = this.flip < 0 ? 1 : 0, u1 = 1 - u0;
-    g.setAttribute('uv', new THREE.BufferAttribute(new Float32Array([u0, 0, u1, 0, u1, 1, u0, 1]), 2));
-    g.setIndex([0, 1, 2, 0, 2, 3]);
+    const shaped = this.o.footprint || this.o.surface;
+    const g = shaped ? this.mesh.geometry.clone() : new THREE.BufferGeometry();
+    if (!shaped) {
+      g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(12), 3));
+      const u0 = this.flip < 0 ? 1 : 0, u1 = 1 - u0;
+      g.setAttribute('uv', new THREE.BufferAttribute(new Float32Array([u0, 0, u1, 0, u1, 1, u0, 1]), 2));
+      g.setIndex([0, 1, 2, 0, 2, 3]);
+    }
     this.shadowMat = shader(SHADOW_FS, { ...fogUniforms(), map: { value: tex }, opacity: { value: 1 }, uvRect: { value: this.uvRect } });
     this.shadow = new THREE.Mesh(g, this.shadowMat);
     this.shadow.frustumCulled = false; this.shadow.renderOrder = ORDER.shadow;
@@ -112,7 +120,9 @@ export class Card {
     if (this.animData) { this.setFrame(this.frame); return; }
     this.mesh.scale.set(this.w * f, this.h + this.sink, 1);
     if (this.core) this.core.scale.copy(this.mesh.scale);
-    if (this.shadow) { const uv = this.shadow.geometry.attributes.uv; const u0 = f < 0 ? 1 : 0; uv.setX(0, u0); uv.setX(1, 1 - u0); uv.setX(2, 1 - u0); uv.setX(3, u0); uv.needsUpdate = true; }
+    if (this.o.footprint) this.foldFootprint(this.group.rotation.x);
+    else if (this.o.surface) this.foldSurface(this.group.rotation.x);
+    else if (this.shadow) { const uv = this.shadow.geometry.attributes.uv; const u0 = f < 0 ? 1 : 0; uv.setX(0, u0); uv.setX(1, 1 - u0); uv.setX(2, 1 - u0); uv.setX(3, u0); uv.needsUpdate = true; }
     this.shadowDirty = true;
   }
 
@@ -131,10 +141,38 @@ export class Card {
     if (this.live) { this.lean.step(dt); this.shadowDirty = true; }
     const lean = this.live ? this.lean.x : 0;
     if (this.rise !== this._rise || this.live) {
-      this.group.rotation.set((this.rise - 1) * Math.PI * 0.5, 0, lean);
+      const angle = (this.rise - 1) * Math.PI * 0.5;
+      this.group.rotation.set(angle, 0, lean);
+      if (this.o.footprint) this.foldFootprint(angle);
+      else if (this.o.surface) this.foldSurface(angle);
       this._rise = this.rise; this.shadowDirty = true;
     }
     if (this.shadow && this.shadowDirty) { this.updateShadow(); this.shadowDirty = false; }
+  }
+
+  foldFootprint(angle) {
+    const feet = this.o.footprint, pos = this.mesh.geometry.attributes.position;
+    const dy = Math.sin(angle) / this.mesh.scale.y, dz = Math.cos(angle);
+    for (let i = 0; i < feet.length; i++) {
+      const [x, depth] = feet[this.flip < 0 ? feet.length - 1 - i : i];
+      // 在组旋转前逆转深度偏移，转完后每列的底点始终落在同一个世界坐标。
+      pos.setXYZ(i, x / this.mesh.scale.x, 1 + depth * dy, depth * dz);
+      pos.setXYZ(i + feet.length, x / this.mesh.scale.x, depth * dy, depth * dz);
+    }
+    pos.needsUpdate = true;
+    this.mesh.geometry.computeBoundingSphere();
+  }
+
+  // 自定义纸面用宽度归一化进深。让纸面各处绕各自的深度翻起，脚和投影一起动。
+  foldSurface(angle) {
+    const pos = this.mesh.geometry.attributes.position, rest = this.surfaceRest;
+    const dy = Math.sin(angle) / this.mesh.scale.y, dz = Math.cos(angle);
+    for (let i = 0; i < pos.count; i++) {
+      const j = i * 3, depth = rest[j + 2] * this.w;
+      pos.setXYZ(i, rest[j], rest[j + 1] + depth * dy, depth * dz);
+    }
+    pos.needsUpdate = true;
+    this.mesh.geometry.computeBoundingSphere();
   }
 
   updateShadow() {
@@ -142,8 +180,12 @@ export class Card {
     const pos = this.shadow.geometry.attributes.position, hw = this.w / 2;
     const mp = this.mesh.position, y0 = this.animData ? mp.y : this.sink, y1 = this.animData ? mp.y + this.h : this.h + this.sink;
     const pts = [[mp.x - hw, y0], [mp.x + hw, y0], [mp.x + hw, y1], [mp.x - hw, y1]];
-    for (let i = 0; i < 4; i++) {
-      _v.set(pts[i][0], pts[i][1], 0).applyMatrix4(this.group.matrixWorld);
+    for (let i = 0; i < pos.count; i++) {
+      if (this.o.footprint || this.o.surface) {
+        _v.fromBufferAttribute(this.mesh.geometry.attributes.position, i).applyMatrix4(this.mesh.matrixWorld);
+      } else {
+        _v.set(pts[i][0], pts[i][1], 0).applyMatrix4(this.group.matrixWorld);
+      }
       const k = Math.max(0, _v.y) / -SUN.y;
       pos.setXYZ(i, _v.x + SUN.x * k, 0.02, _v.z + SUN.z * k);
     }

@@ -21,6 +21,7 @@ import { PAINTING, SKY, DISC, BAY, STANDING, GATE, PATCHES, TURN_PATCHES, MEADOW
   DOG, MEMORY, hangPixelScale, NIGHT, NIGHT_STANDING, NIGHT_VIEW, TURN_FOG, LENS, YARD, PLOT } from './layout.js';
 import { STORY_SLOTS } from './story.js';
 import { runChapter2 } from './flow.js';
+import { leaveField } from './exit.js';
 import { enterChapter2 } from './enter.js';
 
 // 素材：第二章自己的包；小狗、手、云和几样草木用序章包的；远山、锄头、小凳、梭形屋、墙根草用第一章包的
@@ -372,4 +373,5 @@ export const map = {
   story: STORY_SLOTS,
   build,
   run: runChapter2,
+  exit: leaveField,
 };

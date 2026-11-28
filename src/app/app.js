@@ -100,9 +100,10 @@ export async function boot(wantMap = null) {
   let id = mapId, entered = false;
   for (;;) {
     const cur = getMap(id), nextId = nextMapId(id);
-    const next = nextId ? loadChapter(ctx, getMap(nextId)) : null;
+    const next = nextId && !config.ref ? loadChapter(ctx, getMap(nextId)) : null;
     if (next) next.catch((e) => console.error('下一章没载上', e));
-    await cur.run(ctx, ctx.scene, { entered });
+    const completed = await cur.run(ctx, ctx.scene, { entered });
+    if (config.ref || completed === false) break;                // 编辑器对位和未完章的自由走动都不计入通关
     progress.markDone(id);                                      // 这一章玩完了：下次打开直接去下一章
     if (!next) break;
     refreshChapterMenu(ctx);

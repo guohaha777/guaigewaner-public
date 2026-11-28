@@ -279,6 +279,9 @@ varying vec2 vUv;
 void main(){
   float a = texture2D(map, vec2(vUv.x * rep + uTime * speed, vUv.y)).a;
   a *= opacity * smoothstep(0.0, 0.1, vUv.x) * smoothstep(1.0, 0.9, vUv.x);
+  #ifdef SOFT_MIST_BASE
+    a *= smoothstep(0.0, 0.35, vUv.y);
+  #endif
   gl_FragColor = vec4(fogCol * a, a);
 }`;
 
